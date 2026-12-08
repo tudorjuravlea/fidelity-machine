@@ -6,19 +6,35 @@
       "id": "golden-film",
       "kind": "film",
       "expect": "pass",
-      "planted": "nothing: the clean film"
+      "planted": "nothing: the clean film",
+      "gates": {
+        "pictures": "pass",
+        "determinism": "pass",
+        "continuity": "pass",
+        "reading-time": "pass"
+      }
     },
     {
       "id": "golden-deck",
       "kind": "deck",
       "expect": "pass",
-      "planted": "nothing: the clean deck"
+      "planted": "nothing: the clean deck",
+      "gates": {
+        "pictures": "pass",
+        "determinism": "pass",
+        "reading-time": "SKIP"
+      }
     },
     {
       "id": "golden-devices",
       "kind": "film",
       "expect": "pass",
-      "planted": "nothing: the clean devices film (a solo phone on a half ground, a flat row of three, a zooming prototype)"
+      "planted": "nothing: the clean devices film (a solo phone on a half ground, a flat row of three, a zooming prototype)",
+      "gates": {
+        "pictures": "pass",
+        "determinism": "pass",
+        "reading-time": "pass"
+      }
     },
     {
       "id": "continuity-jump",
@@ -30,6 +46,33 @@
       "planted": "piece.js: a frame hook that moves #tag 40px up at 2.0 s and back at 2.6 s with no easing — deterministic and inside the margin at every rest, so only the frame-by-frame reading sees the two snaps"
     },
     {
+      "id": "continuity-known-gap-block-entrance",
+      "kind": "film",
+      "expect": {
+        "gate": "continuity",
+        "result": "WARN"
+      },
+      "planted": "nothing: a known gap of the continuity gate. The golden film with its opening scene at ten beats; the gate calls the kit's own block entrance a pop. A false finding, pinned so that a fix has to remove this row"
+    },
+    {
+      "id": "reading-time-short-line",
+      "kind": "film",
+      "expect": {
+        "gate": "reading-time",
+        "result": "WARN"
+      },
+      "planted": "piece.js: the opening scene lasts seven beats, not twelve, so its last two lines (eight and seven words) are at rest for about a second before the push takes them away"
+    },
+    {
+      "id": "reading-time-untimed-text",
+      "kind": "film",
+      "expect": {
+        "gate": "reading-time",
+        "result": "SKIP"
+      },
+      "planted": "index.html: a line in a box too narrow for it (.strip: overflow hidden, nowrap), never whole on the frame, so its time cannot be measured"
+    },
+    {
       "id": "determinism-css-transition",
       "kind": "film",
       "expect": {
@@ -37,6 +80,18 @@
         "result": "FAIL"
       },
       "planted": "index.html: #mark { transition: opacity 2s linear } — the same frame differs with the frame drawn before it",
+      "tolerate": [
+        "lint"
+      ]
+    },
+    {
+      "id": "determinism-one-shot-transition",
+      "kind": "film",
+      "expect": {
+        "gate": "determinism",
+        "result": "FAIL"
+      },
+      "planted": "index.html: #once { transition: opacity 2s linear }; piece.js: a frame hook that sets its opacity a single time. The transition runs once, from the first draw past 0.05 s, so the gate catches it only if nothing drew the piece before it",
       "tolerate": [
         "lint"
       ]
@@ -82,6 +137,33 @@
         "result": "FAIL"
       },
       "planted": "index.html: an <img> whose src (assets/gate-diagram.svg) does not exist"
+    },
+    {
+      "id": "pictures-stretched",
+      "kind": "film",
+      "expect": {
+        "gate": "pictures",
+        "result": "FAIL"
+      },
+      "planted": "index.html: an <img> of a 390 by 844 frame with width=\"120\" height=\"60\", so the default fit stretches it"
+    },
+    {
+      "id": "pictures-cropped",
+      "kind": "film",
+      "expect": {
+        "gate": "pictures",
+        "result": "WARN"
+      },
+      "planted": "index.html: in the middle scene, an <img> of a 390 by 844 frame that covers a 120 by 60 box (.shot { object-fit: cover }), so most of its height is cut; found only if every rest pose is drawn and measured"
+    },
+    {
+      "id": "pictures-soft",
+      "kind": "film",
+      "expect": {
+        "gate": "pictures",
+        "result": "WARN"
+      },
+      "planted": "index.html: an <img> whose picture is 40 by 20 pixels (a data: URL) drawn 120 by 60, three times its own pixels"
     },
     {
       "id": "tokens-unresolved-role",

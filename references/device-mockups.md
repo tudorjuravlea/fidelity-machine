@@ -153,7 +153,9 @@ of the frame height; the slab's parts are fractions of its own width.
   (`--piece-head-h`) and the band starts under it. A piece never names the kit's `--H` itself.
 - **The screen.** Whatever is inside `.device__screen` is clipped to the glass; a picture or a clip
   covers it edge to edge (`object-fit: cover`), so crop a recording to the screen's aspect first (a
-  9:19.5 recording for a phone). A status bar, if wanted, is part of the picture.
+  9:19.5 recording for a phone). A status bar, if wanted, is part of the picture. `check` measures
+  it: a picture whose shape is more than 3 % off its screen's is reported as cropped (`pictures`,
+  WARN) unless the crop is meant and its element says `data-crop`, as the golden's tablet does.
 - **The ground.** `<svg class="device-ground" viewBox="0 0 1 1" preserveAspectRatio="none"><path></path></svg>`
   before the device; `.device-ground--right` for a right device.
 

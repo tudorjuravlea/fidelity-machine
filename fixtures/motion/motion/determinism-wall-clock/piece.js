@@ -31,7 +31,7 @@ await film({
   motion: { enter: 'standard', exit: 'fast', cut: 'emphasized', ease: { enter: 'decelerate', exit: 'accelerate', move: 'standard' } },
   frame() { document.getElementById('mark').style.wordSpacing = `${(performance.now() % 40) / 4}px`; },
   scenes: [
-    { id: 'open', dur: beat(7) },
+    { id: 'open', dur: beat(12) },
     { id: 'ask', dur: beat(6), cut: { type: 'push', dir: 'left' } },
     { id: 'end', dur: beat(9), cut: 'wipe' },     // the plate is drawn in --motion-wipe-color
   ],

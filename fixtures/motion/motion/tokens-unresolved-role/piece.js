@@ -30,7 +30,7 @@ await film({
   // defaults run and `motion.mjs check` says so in its `tokens` line instead of passing quietly.
   motion: { enter: 'standard', exit: 'fast', cut: 'emphasized', ease: { enter: 'overshoot', exit: 'accelerate', move: 'standard' } },
   scenes: [
-    { id: 'open', dur: beat(7) },
+    { id: 'open', dur: beat(12) },
     { id: 'ask', dur: beat(6), cut: { type: 'push', dir: 'left' } },
     { id: 'end', dur: beat(9), cut: 'wipe' },     // the plate is drawn in --motion-wipe-color
   ],

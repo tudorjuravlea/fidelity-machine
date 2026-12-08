@@ -102,6 +102,9 @@ jobs:
       - run: node scripts/ui-sdk.mjs verify
       - run: node --test "fixtures/ui-sdk/*.test.mjs"
       - run: node --test "fixtures/motion/*.test.mjs"
+      - run: node scripts/mutation-run.mjs fixtures/motion/reading-time.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/motion/picture-fit.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/motion/call-sites.mutations.mjs
       - run: node scripts/motion.mjs --self-test
       - run: node scripts/motion.mjs --self-test --manifest fixtures/motion/fonts/manifest.json
 

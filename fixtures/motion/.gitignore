@@ -1,0 +1,2 @@
+# pieces call-sites.test.mjs writes for one run and removes; a killed run leaves them, the next run sweeps them
+motion/tmp-*/

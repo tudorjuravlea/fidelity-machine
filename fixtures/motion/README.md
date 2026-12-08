@@ -3,12 +3,14 @@
 `fixtures/golden` proves the pixel gate on a screen; `fixtures/lint` proves every lint section can go
 red. This folder does the same for `scripts/motion.mjs check`, the verb that gates films and clicker
 decks: three clean pieces that must pass, and one piece per gate with exactly ONE planted fault that must
-fail on that gate (the devices module adds a second layout negative, for its zoom bound).
+fail on that gate (the devices module adds a second layout negative, for its zoom bound; the pictures gate has
+one negative for each thing it measures; reading-time has a second piece, for a text it cannot time; determinism
+has one for a transition that runs only once; and one piece pins a known gap of the continuity gate).
 
 ## Run it
 
 ```sh
-node scripts/motion.mjs --self-test                                            # the manifest below, 19 pieces
+node scripts/motion.mjs --self-test                                            # the manifest below, 27 pieces
 node scripts/motion.mjs --self-test --manifest fixtures/motion/fonts/manifest.json   # the fonts negative
 node scripts/motion.mjs check --lock fixtures/motion/design-lock.json --id golden-film   # one piece
 ```
@@ -52,14 +54,18 @@ symlink (release-check refuses them), and `check` does not need one.
 
 | id | kind | gate | result | planted (and where) |
 |---|---|---|---|---|
-| `golden-film` | film | all | pass | nothing. 1080x1350, 13.75 s, three scenes; every entrance type (`fade rise pop words punch slam throw drop count draw drawy block`), a `push` and a `wipe` cut, a `count`, a `data-each` group |
+| `golden-film` | film | all | pass | nothing. 1080x1350, 16.88 s, three scenes (the opening one twelve beats long, so its last two lines rest for the 0.3 s a word reading takes); every entrance type (`fade rise pop words punch slam throw drop count draw drawy block`), a `push` and a `wipe` cut, a `count`, a `data-each` group |
 | `golden-deck` | deck | all | pass | nothing. 1920x1080, three scenes, five presses with a note each, a `block`, a `draw`, a `count`, a `fade` exit and a `wipe` exit |
-| `golden-devices` | film | all | pass | nothing. 1920x1080, 18.75 s, three scenes: a phone alone on the left on the lock's half ground, turned +10 toward the copy, the full band tall, turning in (`turn`); a row of three, phone, tablet, phone, flat, rising in turn; a phone resting at its band over 1.4 that plays the synthetic clip (the kit's `clip.js` on a canvas) and zooms to its action, the rest pose taken mid-dwell so the audit measures it zoomed |
+| `golden-devices` | film | all | pass | nothing. 1920x1080, 18.75 s, three scenes: a phone alone on the left on the lock's half ground, turned +10 toward the copy, the full band tall, turning in (`turn`); a row of three, phone, tablet, phone, flat, rising in turn; a phone resting at its band over 1.4 that plays the synthetic clip (the kit's `clip.js` on a canvas) and zooms to its action, the rest pose taken mid-dwell so the audit measures it zoomed. The tablet shows the phone's still, which its wider screen cuts by a third: a crop the piece means, declared with `data-crop` on its canvas, so the pictures gate counts it and does not warn |
 | `determinism-css-transition` | film | determinism | FAIL | `index.html`: `#mark { transition: opacity 2s linear }`; the same frame differs with the frame drawn before it. Tolerates `lint`: `raw-motion` also fires, because the lock declares motion tokens |
+| `determinism-one-shot-transition` | film | determinism | FAIL | `index.html`: `#once { transition: opacity 2s linear }`; `piece.js`: a `frame` hook that sets its opacity a single time, on the first frame drawn past 0.05 s. The transition runs once, on the wall clock, so the gate sees it only if nothing drew the piece before it: this piece fails the day a gate ahead of determinism draws a frame. Tolerates `lint` as the piece above does |
 | `determinism-timer` | film | determinism | FAIL | `piece.js`: a `setInterval` that moves the mark's word-spacing. The `self-time` WARN it also raises is only a warning. Tolerates `continuity`: the timer-moved value steps between frames |
 | `determinism-wall-clock` | film | determinism | FAIL | `piece.js`: the `frame` hook reads `performance.now()`, which the harness does not freeze (it freezes `Date` and seeds `Math.random`, so an unseeded `Math.random` would not show). The `self-time` WARN it also raises is only a warning. Tolerates `continuity`: the clock-driven value steps between frames on a slow enough machine |
 | `offline-remote-stylesheet` | film | offline | FAIL | `index.html`: a stylesheet from `https://assets.example.invalid/remote.css` (a reserved name that never resolves, so the run needs no network) |
 | `pictures-missing-image` | film | pictures | FAIL | `index.html`: an `<img>` whose `src` file does not exist |
+| `pictures-stretched` | film | pictures | FAIL | `index.html`: an `<img>` of a 390 by 844 frame of the prototype clip with `width="120" height="60"`, so the default fit (`fill`) stretches it to another shape |
+| `pictures-cropped` | film | pictures | WARN | `index.html`: the same `<img>` in the same box with `.shot { object-fit: cover }`, in the middle scene, so 77 % of its height is cut and nothing declares the crop; found only if every rest pose is drawn and measured |
+| `pictures-soft` | film | pictures | WARN | `index.html`: an `<img>` whose picture is 40 by 20 pixels (a `data:` URL, so the piece still travels) drawn 120 by 60, three times its own pixels |
 | `tokens-unresolved-role` | film | tokens | FAIL | `piece.js`: `motion.ease.enter` is `'overshoot'`, an easing the lock does not declare |
 | `tokens-literal-duration` | film | tokens | FAIL | `index.html`: `data-dur="0.4"` on a `rise` |
 | `lint-raw-hex` | film | lint | FAIL | `index.html`: `.kicker { color: #112233 }` outside `:root` |
@@ -68,6 +74,9 @@ symlink (release-check refuses them), and `check` does not need one.
 | `layout-outside-margin` | film | layout | FAIL | `index.html`: `.source` pulled left of the frame margin by a negative margin |
 | `layout-overlap` | film | layout | WARN | `index.html`: `.unit` pulled up over the counted figure by a negative margin |
 | `continuity-jump` | film | continuity | FAIL | `piece.js`: a `frame` hook that moves `#tag` 40 px up at 2.0 s and back at 2.6 s with no easing; a pure function of `t` (determinism passes) and back in place at the scene's rest (layout passes), so only the frame-by-frame reading sees the two snaps |
+| `continuity-known-gap-block-entrance` | film | continuity | WARN | nothing: the golden film with its opening scene at ten beats. A known gap of the gate, pinned (see below): the WARN is false |
+| `reading-time-short-line` | film | reading-time | WARN | `piece.js`: the opening scene lasts seven beats, not twelve, so its last two lines (eight and seven words) are at rest for about a second before the push takes them away; they need 2.4 s and 2.1 s |
+| `reading-time-untimed-text` | film | reading-time | SKIP | `index.html`: a line in a box too narrow for it (`.strip`: `overflow: hidden`, `nowrap`), never whole on the frame, so its time cannot be measured and the gate says so instead of passing |
 | `devices-zoom-outside-margin` | film | layout | FAIL | `piece.js`: `armZoom` given bounds a million pixels wide, so the zoom's fit bound is off and the requested scale of 2 grows the device past the frame margins and its band at the proto rest (its box reaches 13 px above the frame). The overlap with the head it also causes is the same fault and only a WARN, so nothing is tolerated |
 | `deck-step-past-last-press` | deck | loads | FAIL | `index.html`: an element on press 3 in the opening scene, which has press 1 only, so press 2 has nothing to play and the deck refuses to load |
 | `deck-identical-poses` | deck | presses | WARN | `piece.js`: `steps: [0, 1]` gives the opening scene a second press that plays no entrance, so its pose equals the one before |
@@ -83,8 +92,8 @@ fail every golden on the fonts gate unless a font binary were bundled, which the
 negative therefore has a lock of its own in `fonts/` (the same tokens, one declared family, its own derived
 `assets/`) and a one-row manifest; run it with `--manifest fixtures/motion/fonts/manifest.json` (CI runs both).
 
-**Tolerances.** Three fixtures tolerate a second gate, each because that gate is right to speak: `determinism-css-transition`
-tolerates `lint` (a CSS transition is also a raw motion value), and `determinism-timer` and `determinism-wall-clock`
+**Tolerances.** Four fixtures tolerate a second gate, each because that gate is right to speak: `determinism-css-transition`
+and `determinism-one-shot-transition` tolerate `lint` (a CSS transition is also a raw motion value), and `determinism-timer` and `determinism-wall-clock`
 tolerate `continuity` (a value moved by a 20 ms timer, or read off the wall clock, steps between frames by however long
 each frame took to draw, which is a jump by the frame-to-frame reading as much as a determinism fault; whether the step
 clears the jump threshold depends on the machine's speed, so the tolerance is declared rather than left to luck). The
@@ -95,6 +104,19 @@ are not a plain `pass`, and both are by design:
 - `fonts` prints SKIP: the lock declares no `fontChecks`, so there is nothing to assert (the SKIP is counted
   in the summary, never read as clean).
 - the `lint` gate passes with one lint WARN from `schema-sanity`: the lock's `screens` is empty.
+
+**Pinned gates.** An expected pass accepts a WARN or a SKIP on any gate, so each golden's row also names, under
+`gates`, the readings that must be exact: `pictures`, `determinism` and `reading-time` on all three (the deck's
+`reading-time` is SKIP), and `continuity` on the golden film.
+
+**Known gap, pinned.** `continuity-known-gap-block-entrance` is the golden film with its opening scene at ten
+beats. Nothing is wrong with it, and the continuity gate WARNs: it reads the kit's `block` entrance on the last
+scene's verdict line as a pop. The golden film is quiet at 7 and 12 beats and warns at 8, 9, 10, 11, 13 and 14,
+so its length of twelve beats is load-bearing. The row expects the false WARN; a fix to the gate turns the row
+red, and the row is then removed.
+
+The deck also prints SKIP for `continuity` and `reading-time`: both are film gates (a pose holds until the
+presenter presses).
 
 ## Not covered, and why
 

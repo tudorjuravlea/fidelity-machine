@@ -20,7 +20,9 @@
 // 5 render failure (browser cannot launch, page never ready, the encoder died).
 // Artifacts land in <lockDir>/.motion/<id>/ (stills/, sheets/, handout.pdf, <id>.mp4, takes/, portable/).
 // Test seam: MOTION_LINT=<script> makes the lint gate spawn that script instead of adherence-lint.mjs (to prove the
-// crash path); the gate line then names it. Normal use never sets it.
+// crash path); the gate line then names it. Normal use never sets it. MOTION_READING_CAP=<n> is the second seam:
+// the reading-time gate samples past n frames instead of past 3600 (to prove the sampled path on a short film);
+// its line names it too.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,7 +35,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import pixelmatch from 'pixelmatch';
 import pngjs from 'pngjs';
 import { PIXELMATCH_THRESHOLD } from './pixelmatch-threshold.mjs';
-import { recordBoxes, analyseContinuity } from './continuity-core.mjs';
+import { recordBoxes, analyseContinuity, recordText, analyseReading, readingVerdict, SECONDS_PER_WORD, recordPictures, judgePictures, picturesVerdict, ASPECT_TOLERANCE, SOFT_SCALE, TINY_SOURCE, PICTURES_LIMIT } from './continuity-core.mjs';
 import { launchBrowser } from './launch-core.mjs';
 import { openContained } from './path-core.mjs';
 
@@ -70,6 +72,8 @@ const IDLE_MS = 250;
 const SETTLE_CAP_MS = 5000;
 // What neither half of the offline gate can see, said on its line and in --help rather than hidden.
 const OFFLINE_LIMIT = 'a URL assembled at runtime and requested behind a timer longer than the settle window is not seen; self-time warns of every timer';
+// What the reading-time gate cannot see, said the same way.
+const READING_LIMIT = 'text inside a picture, a canvas, a video or an inline svg, in a form field or a shadow tree, or written by CSS content, is not read; what is painted over a text is not seen; a script written without spaces counts as one word a sentence; the two quiet seconds a call to action needs are not judged';
 
 class ExitError extends Error {
   constructor(code, message) { super(message); this.code = code; }
@@ -98,8 +102,12 @@ function usage() {
     '         fills __TITLE__ __W__ __H__ __FPS__ from formats.json, and the --piece-* ROLE MAP slots the lock makes',
     '         unambiguous. --format defaults to social-portrait (film) or slide (deck).',
     '  check  --lock L --id <id> [--json] [--budget-ms 400] [--every <s>]',
-    '         gates, in order: loads · offline · fonts (exit 4) · pictures · tokens · lint · self-time · determinism ·',
-    '         layout · continuity (film: every frame drawn, a one-frame jump FAILs, a pop WARNs; deck: SKIP) ·',
+    '         gates, in order: loads · offline · fonts (exit 4) · pictures (one that did not decode, or is stretched',
+    '         to another shape at a rest pose, FAILs; one cut by object-fit: cover without data-crop, or drawn past',
+    '         1.5 times its own pixels, WARNs) · tokens · lint · self-time · determinism · layout · continuity (film:',
+    '         every frame drawn, a one-frame jump FAILs, a pop WARNs; deck: SKIP) · reading-time (film: the text of',
+    '         every frame is read; a text at rest for less than 0.3 s a word WARNs; whatever could not be judged',
+    '         makes it SKIP, which means not judged, never pass; deck: SKIP) ·',
     '         deck: presses, clicker · frame-time. One line each: pass|FAIL|WARN|SKIP  <name>: <detail>,',
     '         then RESULT: PASS|FAIL — e error(s), w warning(s), s skipped (exit n). --json: NDJSON {"type":"gate"}',
     '         per gate, the lint child\'s {"type":"finding"} lines, one {"type":"summary"} last. --every adds a dense',
@@ -109,8 +117,9 @@ function usage() {
     '         (--only some, held --idle seconds) + handout.pdf; contact sheets in sheets/sheet-N.jpg. Refuses on a',
     '         fonts failure (exit 4) unless --force.',
     '  export --lock L --id <id> [--from s --to s] [--audio f] [--take latest|<stamp>] [--crf 16] [--out f] [--force] [--pack]',
-    '         an H.264 MP4 through ffmpeg (FFMPEG env, else PATH; absent → exit 2). Refuses when loads, fonts or',
-    '         pictures fail unless --force. Deck: the automatic film, or a recorded take (voice muxed).',
+    '         an H.264 MP4 through ffmpeg (FFMPEG env, else PATH; absent → exit 2). Refuses when the piece does not',
+    '         load, a font is a fallback or a picture did not decode, unless --force. Deck: the automatic film, or',
+    '         a recorded take (voice muxed).',
     '         --pack (deck, no ffmpeg needed): .motion/<id>/portable/ — the piece, the kit, the stills, a server,',
     '         start.sh/start.cmd.',
     '  serve  --lock L [--port 5340] [--open]',
@@ -132,7 +141,8 @@ function usage() {
     'at 5 s) and the piece\'s own source is scanned for scheme://host URLs. Known limit: a URL assembled at runtime',
     'and requested behind a longer timer is not seen; the self-time gate warns of every timer in the piece.',
     'Test seam: MOTION_LINT=<script> runs that script as the lint gate (it proves the "lint crashed" path); the',
-    'gate line names it. Exit codes: 0 pass · 1 gate finding · 2 setup/usage · 4 FONT_PARITY · 5 render failure.',
+    'gate line names it. MOTION_READING_CAP=<n> makes reading-time sample past n frames (it proves the sampled',
+    'path on a short film); its line names it. Exit codes: 0 pass · 1 gate finding · 2 setup/usage · 4 FONT_PARITY · 5 render failure.',
   ].join('\n');
 }
 
@@ -570,10 +580,13 @@ function pixelsApart(a, b) {
 
 // --------------------------------------------------------------------------------------------------------- check
 
-const GATE_ORDER = ['loads', 'offline', 'fonts', 'pictures', 'tokens', 'lint', 'self-time', 'determinism', 'layout', 'continuity', 'presses', 'clicker', 'frame-time'];
-const MEASURING = new Set(['fonts', 'pictures', 'tokens', 'determinism', 'layout', 'continuity', 'presses', 'clicker', 'frame-time']);
+const GATE_ORDER = ['loads', 'offline', 'fonts', 'pictures', 'tokens', 'lint', 'self-time', 'determinism', 'layout', 'continuity', 'reading-time', 'presses', 'clicker', 'frame-time'];
+const MEASURING = new Set(['fonts', 'pictures', 'tokens', 'determinism', 'layout', 'continuity', 'reading-time', 'presses', 'clicker', 'frame-time']);
 // The continuity gate draws every frame; past this many samples it strides, and says so on its line.
 const CONTINUITY_MAX_SAMPLES = 360;
+// The reading-time gate reads the text of every frame up to this many (two minutes at 30 fps): a text needs
+// no screenshot, only a draw. Past it the gate strides, and then it never passes: it says what it could not see.
+const READING_MAX_SAMPLES = 3600;
 
 async function cmdCheck(args) {
   const L = loadLock(args.lock);
@@ -583,7 +596,8 @@ async function cmdCheck(args) {
   const json = Boolean(args.json);
   const started = Date.now();
   const gates = new Map();
-  let lintFindings = [], exitOverride = null, halted = null;
+  let lintFindings = [], exitOverride = null, halted = null, picturesDue = false;
+  const pictures = [];   // recorded by the layout gate at every rest pose it draws, judged by the pictures gate
   const gate = (name, result, detail, data = {}) => { if (!gates.has(name)) gates.set(name, { type: 'gate', name, result, detail, data }); };
   // A measuring gate whose page call throws FAILs with the page's message; every measuring gate after it is SKIP
   // (the piece cannot be measured past a throw), and the run still lists every gate and its RESULT (exit 1).
@@ -612,8 +626,7 @@ async function cmdCheck(args) {
       if (font.result === 'FAIL') { exitOverride = EXIT.FONT_PARITY; halted = 'the fonts gate failed, so every frame would be a fallback'; }
     }
     if (!halted) {
-      gate('pictures', meta.picturesMissing.length ? 'FAIL' : 'pass',
-        meta.picturesMissing.length ? `${meta.picturesMissing.length} picture(s) did not decode: ${meta.picturesMissing.map((u) => oneLine(u, 120)).join(', ')}` : 'every <img> decoded', { missing: meta.picturesMissing });
+      picturesDue = true;   // its line is written after the layout gate: nothing may be drawn before determinism
       await measure('tokens', tokensGate);
     }
     if (exitOverride !== EXIT.FONT_PARITY) {
@@ -626,8 +639,10 @@ async function cmdCheck(args) {
     await measure('determinism', async () => { shots = await determinismGate(); });
     S.net.setPhase('layout');
     await measure('layout', layoutGate);
+    if (picturesDue) await picturesGate();
     S.net.setPhase('continuity');
     await measure('continuity', continuityGate);
+    await measure('reading-time', readingGate);
     if (kind === 'deck') {
       await measure('presses', async () => pressesGate(shots));
       S.net.setPhase('clicker');
@@ -663,6 +678,31 @@ async function cmdCheck(args) {
     const bad = seen.length || scan.hits.length;
     gate('offline', bad ? 'FAIL' : 'pass', `${observed}; ${settled}; ${scanned}${bad ? ' — bundle the file under the lock (a piece must travel), or add the host to lock.render.allowHosts' : ''} (limit: ${OFFLINE_LIMIT})`,
       { requests: [...S.net.records.values()].map(({ seen: _, ...r }) => r), settle: quiet, scan, limit: OFFLINE_LIMIT });
+  }
+
+  // The rest of every scene (film) or every pose (deck): what the layout audit and the picture measurements look at.
+  function restPoses() {
+    return kind === 'film' ? meta.scenes.map((s) => [() => drawAt(S.page, s.rest), `${s.id} rest ${secs(s.rest)}`]) : meta.stops.map((s, i) => [() => drawPose(S.page, i), `pose ${i}`]);
+  }
+
+  // Two questions. Did every picture decode (the kit's own list, from load)? And is each one drawn as itself: the
+  // layout gate records each <img> and <canvas> at every rest pose it draws, and they are judged here against the
+  // box each is fitted into. A picture stretched to another shape FAILs (never right); one cut by cover, or drawn
+  // past its own pixels, WARNs. This gate draws nothing itself: a draw before the determinism gate would warm the
+  // page and hide what that gate is there to find. When the rest poses could not be drawn, the fit is not judged.
+  async function picturesGate() {
+    const missing = meta.picturesMissing, rests = restPoses().length;
+    let fit = null, unseen = 0, videos = 0;
+    if (!halted) {
+      fit = judgePictures(pictures);
+      const on = await S.page.evaluate(() => ({ pictures: document.querySelectorAll('img, canvas').length, videos: document.querySelectorAll('video').length }));
+      unseen = on.pictures - new Set(pictures.map((p) => p.id)).size;
+      videos = on.videos;
+    }
+    const v = picturesVerdict({ missing, fit, why: halted, rests, unseen, videos });
+    gate('pictures', v.result, v.detail,
+      { missing, measured: fit?.measured ?? null, declared: fit?.declared ?? null, plain: fit?.plain ?? null, depth: fit?.depth ?? null, unseen, videos, stretched: fit?.stretched ?? [], cropped: fit?.cropped ?? [], soft: fit?.soft ?? [],
+        aspectTolerance: ASPECT_TOLERANCE, softScale: SOFT_SCALE, tinySource: TINY_SOURCE, limit: PICTURES_LIMIT });
   }
 
   async function tokensGate() {
@@ -791,10 +831,11 @@ async function cmdCheck(args) {
 
   async function layoutGate() {
     const problems = [];
-    const rests = kind === 'film' ? meta.scenes.map((s) => [() => drawAt(S.page, s.rest), `${s.id} rest ${secs(s.rest)}`]) : meta.stops.map((s, i) => [() => drawPose(S.page, i), `pose ${i}`]);
+    const rests = restPoses();
     for (const [draw, where] of rests) {
       await draw();
       for (const p of await S.page.evaluate(() => window.__motion.audit())) problems.push({ ...p, where: oneLine(where, 60), what: oneLine(p.what, 120) });
+      for (const p of await S.page.evaluate(recordPictures)) pictures.push({ ...p, what: oneLine(p.what, 80), where: oneLine(where, 60) });   // the pictures gate's, from the same draw
     }
     const out = problems.filter((p) => p.kind === 'outside'), over = problems.filter((p) => p.kind === 'overlap');
     gate('layout', out.length ? 'FAIL' : over.length ? 'WARN' : 'pass',
@@ -822,6 +863,27 @@ async function cmdCheck(args) {
     if (r.jumps.length) return gate('continuity', 'FAIL', `${r.jumps.length} jump(s) in ${sampled}: ${list(r.jumps)}${warns.length ? ` · also ${warns.length} pop(s): ${list(warns)}` : ''}`, data);
     if (warns.length) return gate('continuity', 'WARN', `no jumps in ${sampled}; ${warns.length} element(s) appear or vanish in one frame: ${list(warns)}`, data);
     gate('continuity', 'pass', `${sampled}: no element steps, pops in or vanishes between samples${stride > 1 ? ' (a stride can miss a step shorter than itself)' : ''}`, data);
+  }
+
+  // Is every text on screen long enough to be read (references/motion-media.md §3: about 0.3 s a word on top of
+  // its arrival)? The text of every frame is read, on the piece's own clock (a stride only past
+  // READING_MAX_SAMPLES, and then the gate cannot pass). A short text WARNs; whatever could not be judged makes
+  // the gate SKIP and say so, never pass.
+  async function readingGate() {
+    if (kind !== 'film') { const v = readingVerdict(kind); return gate('reading-time', v.result, v.detail); }
+    // MOTION_READING_CAP is a test seam (see the header): a smaller cap, so the sampled path can be proved
+    const seam = Number(process.env.MOTION_READING_CAP), cap = Number.isInteger(seam) && seam > 0 ? seam : READING_MAX_SAMPLES;
+    const via = cap === READING_MAX_SAMPLES ? '' : ` [cap: MOTION_READING_CAP=${cap} — a test seam, not the gate's ${READING_MAX_SAMPLES}]`;
+    const stride = Math.max(1, Math.ceil(meta.frames / cap));
+    const frames = [];
+    for (let n = 0; n < meta.frames; n += stride) {
+      const scene = await drawFrame(S.page, n);
+      frames.push({ t: n / meta.fps, scene, items: await S.page.evaluate(recordText) });
+    }
+    const r = analyseReading(frames, { fps: meta.fps, stride });
+    const v = readingVerdict(kind, r);
+    gate('reading-time', v.result, `${v.detail}${via} (limit: ${READING_LIMIT})`,
+      { coverage: r.coverage, texts: r.texts, counting: r.counting, secondsPerWord: SECONDS_PER_WORD, short: r.short, unjudged: r.unjudged, limit: READING_LIMIT });
   }
 
   function pressesGate(shots) {
@@ -1479,6 +1541,8 @@ function selfTest(args) {
     if (!p || !ID_RE.test(p.id ?? '') || !['film', 'deck'].includes(p.kind)) setup(`${manifestPath}: piece ${JSON.stringify(p)} needs an "id" and a "kind" of film|deck.`);
     const e = p.expect;
     if (e !== 'pass' && !(e && typeof e.gate === 'string' && ['FAIL', 'WARN', 'SKIP'].includes(e.result))) setup(`${manifestPath}: piece "${p.id}" expect must be "pass" or { "gate", "result": FAIL|WARN|SKIP, "exit"? }.`);
+    const pins = p.gates ?? {};
+    if (typeof pins !== 'object' || Array.isArray(pins) || !Object.values(pins).every((r) => ['pass', 'FAIL', 'WARN', 'SKIP'].includes(r))) setup(`${manifestPath}: piece "${p.id}" gates must be { "<gate>": pass|FAIL|WARN|SKIP, … }.`);
     const res = spawnSync(process.execPath, [SCRIPT, 'check', '--lock', lock, '--id', p.id, '--json'], { encoding: 'utf8', timeout: 600000, maxBuffer: 64 * 1024 * 1024 });
     const code = res.error ? (res.error.code === 'ETIMEDOUT' ? EXIT.RENDER : EXIT.SETUP) : res.status ?? EXIT.RENDER;
     let lines = [];
@@ -1500,6 +1564,8 @@ function selfTest(args) {
         if (others.length) row.reasons.push(`also FAILED: ${others.join(', ')} (not tolerated)`);
         if (code !== wantExit) row.reasons.push(`exit ${code}, expected ${wantExit}`);
       }
+      // an expected PASS accepts a WARN or a SKIP on any gate; `gates` names the gates whose reading is held exactly
+      for (const [g, want] of Object.entries(pins)) if (gates[g] !== want) row.reasons.push(`${g} was ${gates[g] ?? 'absent'}, pinned to ${want}`);
       row.result = row.reasons.length ? 'FAIL' : 'PASS';
       row.gates = gates;
     }

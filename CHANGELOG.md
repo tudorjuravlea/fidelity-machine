@@ -115,6 +115,85 @@ lock-impacting changes are classified per CONTRACT.md §Change classes.
   orders. No script changes.
 
 ### Added
+- **Two motion checks: reading time, and the fit of pictures** (`motion.mjs check`).
+  A new gate, `reading-time` (film), holds the rule `references/motion-media.md` already
+  states: reading costs about 0.3 s a word on top of a line's arrival. The text of every
+  frame is read (up to 3600 frames; a longer film is sampled, its times become bounds, and
+  the gate then cannot pass: a sampled time is one sample loose either way, so one sample is
+  taken off it before it is called enough and added before it is called short, and a text
+  in between is named as not judged). Every text block is timed on the piece's own clock, and a
+  sample counts only while the text is present, whole on the frame and at rest, so an
+  entrance, an exit and a text half off the frame are not reading time. A text at rest for
+  less than its words need is one WARN with its words, its seconds and the seconds it needs.
+  The same text in two elements is one text. A text an element replaces with another is a
+  text of its own, so captions swapped inside one element are each timed; the one exception
+  is a text that differs from its replacement only in its digits (a counter), which is timed
+  at the value it lands on, and the line counts the values it passed. There is no minimum,
+  because the reference gives none. Whatever could not be judged makes the gate SKIP and say
+  what, never pass: a text never whole, only passing through a clipping window or never at
+  rest, no text at all, too few samples, a film sampled with a stride; a short text beside
+  it still warns. No attribute takes a text out of the count. A deck is SKIP, since a pose
+  holds until the press.
+  The `pictures` gate, which until now only asked whether every picture decoded, also
+  measures each `<img>` and `<canvas>` at every rest pose against the box it is fitted into.
+  Stretched to another shape (`object-fit: fill` with shapes more than 3 % apart, or a flat
+  transform that scales one axis more than 3 % past the other) is a FAIL that nothing
+  excuses; cut by `cover` is a WARN unless the picture itself says `data-crop`; a bitmap
+  drawn past 1.5 times its own pixels is a WARN. `contain` is not a finding, a vector source
+  is neither stretched by a fill nor soft, and a source 4 px or less a side (a rule, a
+  swatch) is counted, not judged and not one of the measured. A picture under a transform in
+  depth is counted on the line and in the JSON: its fit is judged, the tilt is not read. Each
+  of the two lines ends with a sentence naming what its gate cannot see. The numbers are named constants in
+  `scripts/continuity-core.mjs`, each with the measurements behind it. The pictures are
+  recorded while the layout gate draws the rest poses: nothing is drawn before the
+  determinism gate, which would hide a transition that runs once. When the rest poses cannot
+  be drawn, the fit is SKIP (FAIL for a picture that did not decode), not pass.
+  **What changes for a piece:** one with a stretched or squashed picture passed `check` and
+  now fails it (exit 1); every `check` prints one more line, `reading-time`, also under
+  `--json`; a piece that throws while its rest poses are drawn reads `pictures` as SKIP
+  where it read pass. `data-bleed` means what it meant. `stills` and `export` refuse as
+  before (a picture that did not decode), not on fit. A SKIP on `reading-time` means not
+  judged; like a WARN it leaves the exit at 0.
+  **In the self-test:** a piece expected to pass accepts a WARN or a SKIP on any gate, so a
+  row can now name, under `gates`, the readings that must be exact; the three goldens pin
+  `pictures`, `determinism` and `reading-time`.
+  **In the fixtures:** the golden film's opening scene is twelve beats, not seven, because
+  its own last two lines broke the rule (eight and seven words at rest for about a second);
+  the devices golden says two of its ledes in fewer words for the same reason and declares
+  its tablet's crop. Seven new pieces (a short line, a text that cannot be timed, a
+  stretched, a cropped and a soft picture, a transition that runs once, and the known gap
+  below) make 27 in the manifest.
+  **Known gap, not fixed here:** the `continuity` gate can call the kit's own `block`
+  entrance a pop when nothing is wrong, depending on where the entrance falls among the
+  frames. On the golden film it is quiet with the opening scene at 7 or 12 beats and warns
+  at 8, 9, 10, 11, 13 and 14 (at 9, 10 and 13 even with every frame drawn), so the golden's
+  length is load-bearing. The piece `continuity-known-gap-block-entrance` pins the false
+  WARN at 10 beats; a fix turns that row red and removes it.
+  **Proof:** under `fixtures/motion/`, the reading-time suite (54 cases), the picture-fit
+  suite (41 cases) and the call-sites suite (14 cases, on real pieces and on three it makes
+  itself: pictures the gate counts and does not judge, a piece that throws after its first
+  frames, and a film read through a cap of 207 frames); planted breaks caught: 59 in the
+  judges and recorder of reading time, 74 in those of picture fit, 32 where the script calls
+  them. The sampled path is reached through a test seam, `MOTION_READING_CAP=<n>`, which the
+  line names when it is set; the gate's own cap of 3600 is met by no fixture.
+  **Cost:** a film is now drawn in full twice, once for `continuity` and once for
+  `reading-time` (up to 3600 draws); what that adds to a `check` was not timed.
+  **On real work (read-only, on a copy):** 1 tree, 4 films. 12 pictures measured: 0 stretched, 0 cropped,
+  0 soft, 0 on a tiny source. 35 texts: 0 short; 8 not timed, all the digits of one counting
+  drum, read as passing through a window, so that film's line is SKIP and the other three pass;
+  69 values counted through. Determinism passes on all 4 and continuity reads as it did.
+  The thresholds (3 %, 1.5 times, 4 px, 30 px and 0.3 of opacity a second, 5 % opacity)
+  have met no true positive on real work, and no real film past 3600 frames.
+  **It cannot see:** text inside a picture, a canvas, a video or an inline svg, in a form
+  field or a shadow tree, or written by CSS `content`; a script written without spaces (a
+  sentence counts as one word); a plate painted over a text; which line is the call to
+  action, so its two quiet seconds are not judged; how much there is to read when several
+  texts are up at once (each text is timed alone); a line that enters and leaves through
+  its own mask (read as passing through a window, not timed); a `<video>`; a zoom or a
+  squash between two rest poses; a transform in depth; a CSS background image; an svg
+  `<image>`; a picture on screen at no rest pose; a picture that `object-fit: none` cuts;
+  the `rotate` property among other transforms (a quarter turn between two unequal scales
+  can be misread as a squash, or hide one).
 - **`capture-code.mjs` reads the design tokens a codebase declares, as text** (rung 2 of the
   capture ladder gets its script). `node scripts/capture-code.mjs --root <dir> --out
   <capture.json>` takes CSS custom properties with the scope each was declared in (`:root`,

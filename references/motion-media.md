@@ -116,7 +116,8 @@ decides **when**.
 | `data-each="<type>"` plus `data-at`, `data-stagger="<s>"` | Group entrance, children in turn. Arrivals stagger; departures never do |
 | `data-side data-d data-r data-gap` | Type options: side, distance in px, resting turn in degrees, gap between words. `count` reads `data-to data-from data-pad data-fix data-suffix` |
 | `data-during="a b"` | Film, outside any scene: visible only in the named scenes |
-| `data-over` `data-bleed` `data-keep` | Overlap with neighbours is intended / may cross the frame edge / audit at rest despite having no entrance |
+| `data-over` `data-bleed` `data-keep` | Overlap with neighbours is intended / decoration: may cross the frame edge (the layout audit only: its text is still timed by `reading-time`) / audit at rest despite having no entrance |
+| `data-crop` | On an `<img>` or a `<canvas>` itself: a crop by `object-fit: cover` that you mean. The `pictures` gate counts it and does not warn. It excuses nothing else |
 
 - **Film scenes** are `<section data-scene="id">`, listed as `{ id, dur, cut, draw, rest }`; `rest`
   is the local second when everything has arrived and nothing has left, sampled by stills and layout.
@@ -174,13 +175,14 @@ No fireworks, confetti or particle showers: ornament fails the information rule 
 | `loads` | The page loads with no console error | FAIL |
 | `offline` | Nothing was requested outside the lock tree, the kit and the engine; `render.allowHosts` is honoured | FAIL |
 | `fonts` | Every lock `fontChecks[]` passes `document.fonts.check()` and the metric probe (the check alone is true for a family with no `@font-face`) | exit 4 |
-| `pictures` | Every `<img>` decoded | FAIL |
+| `pictures` | Every `<img>` decoded. Then, at each rest, every `<img>` and `<canvas>` against the box it is fitted into: none stretched to another shape (`object-fit: fill` with shapes more than 3 % apart, or a flat transform that scales one axis more than 3 % past the other: FAIL, nothing excuses it), none cut by `cover` unless the picture is marked `data-crop`, none drawn past 1.5 times its own pixels (both WARN). `contain` is not a finding; a source 4 px or less a side (a rule, a swatch) is counted, not judged. Counted on the line: a picture under a transform in depth (its fit is judged, the tilt is not read), a `<video>` and a picture on screen at no rest (neither measured). Named in the sentence that ends the line: a zoom or a squash between rests, a CSS background image, an svg `<image>`. If the rests cannot be drawn the fit is SKIP, not pass | FAIL / WARN / SKIP |
 | `tokens` | Every role resolved by name; no literal `data-dur` | FAIL, SKIP without `tokens.motion` |
 | `lint` | `adherence-lint` over the piece directory: raw hex, off-scale spacing, raw times in the CSS, `placeholders` | FAIL on ERROR |
 | `self-time` | A static scan of the piece's own source for `Date`, `Math.random`, timers, `requestAnimationFrame`, `performance.now` | WARN |
 | `determinism` | Sampled instants are byte-equal across three drawing orders (below) | FAIL |
 | `layout` | At each rest nothing that arrived lies outside the margin (FAIL) or overlaps without `data-over` (WARN) | FAIL / WARN |
 | `continuity` (film) | Every frame drawn in turn (a stride past 360 samples), the box of every visible element recorded: no element steps more than 2 px in one frame while calm either side (a jump, FAIL); none appears at full opacity and stays put, or vanishes from full opacity, in one frame (a pop, WARN). Cuts, travel from off the frame, a reveal from under a moving plate and `data-snap` are not judged | FAIL / WARN |
+| `reading-time` (film) | The text of every frame (up to 3600; a longer film is sampled and then cannot pass): every text is at rest (arrived, whole on the frame, not yet leaving) for at least 0.3 s a word (§3), counted on the piece's clock. One finding per text, with its words, its time and the time it needs. Captions swapped inside one element are each a text; a number counting up is timed at the value it lands on, and the line counts the values it passed. A text that cannot be timed (never whole, only passing through a clipping window, never at rest) makes the gate SKIP and name it, never pass; a SKIP here means not judged, not fine | WARN / SKIP |
 | `presses` (deck) | Every press changes the picture; two byte-identical consecutive poses warn | WARN |
 | `clicker` (deck) | Live, by keyboard: next alone walks every pose, a burst skips none, back returns, a reload returns to the hash | FAIL |
 | `frame-time` | Per-frame draw time on this machine against `--budget-ms`; it measures the machine, not the piece | WARN, never FAIL |
@@ -197,9 +199,29 @@ scan, it misses aliases and imported code.
 bad flags, unknown piece, unreadable lock, kit missing), 3 `DIMENSION_MISMATCH` (a rest pose run
 through `verify` whose render size differs from its reference), 4 `FONT_PARITY`, 5 render failure.
 
+**Known gap: `continuity` and the `block` entrance.** The gate can call the kit's own `block` entrance a
+pop ("appears with no entrance") when nothing is wrong. Whether it does depends on where the entrance
+falls among the frames: on the engine's golden film it is quiet with the opening scene at 7 or 12 beats
+and warns at 8, 9, 10, 11, 13 and 14, and at 9, 10 and 13 it warns even with every frame drawn. The
+fixture `continuity-known-gap-block-entrance` pins the false finding at 10 beats. Until the gate is
+fixed, a `continuity` WARN that names a `block` element is to be looked at, not trusted.
+
 **What no gate verifies.** Pacing, sound and the feel of motion are judged by a person watching the
-export or are not judged. A green `check` says the piece reproduces at the sampled instants and
-respects its margins, not that it is good to watch; say which of the two you did. It also does not
+export or are not judged. `reading-time` counts seconds against words and nothing more: it does not
+read text inside a picture, a canvas, a video or an inline svg, in a form field or a shadow tree, or
+written by CSS `content`, counts a sentence in a script written without spaces as one word, does
+not see a plate painted over a text, and cannot tell which line is the call to action, so its two
+quiet seconds (§3) are yours to check. `pictures` looks at rest poses only: a slow zoom past a
+picture's pixels between two rests, a tilt in depth and a `<video>` are not measured. Four more
+known limits of the two gates. A picture that `object-fit: none` cuts is not reported as cropped. The
+`rotate` property is not composed with the transforms around it, so a quarter turn between two
+unequal scales can be misread as a squash, or hide one. A film is drawn in full twice, once for
+`continuity` and once for `reading-time` (up to 3600 draws), and nothing reports what that adds to a
+`check`. A picture at `opacity: 0` on a rest pose is still measured. A time read on a sampled
+film (past 3600 frames) is within one sample of the truth, because rest is the average speed between
+two samples; the gate takes that sample off before it calls a text's time enough and adds it before
+it calls a text short, and a text in between is named as not judged. A green `check` says the piece reproduces at the sampled
+instants and respects its margins, not that it is good to watch; say which of the two you did. It also does not
 test disclosure presence: a film is not a product flow, so `check` skips that lint with a note. A
 legal line the piece must carry is guaranteed by the content lock and the author, not by this gate.
 
@@ -241,6 +263,8 @@ in-betweens are checked, and the remainder is reviewed by a person on contact sh
 | `layout` flags an element that looks inside, or plates that should overlap | A tilted or skewed box is wider than its text, so pull it in, or use `data-bleed`. For intended overlap use `data-over` |
 | `continuity` reports a jump | Something is set from `t` by a step, not a ramp: a draw hook that switches a value at an instant, a zoom whose two dwells meet with no travel between them, a class toggled at a time. Ease it from the frame before to the frame after (`ramp`, a curve), or, for a step the viewer should see as a step (a counter's digit, a caret), mark that node `data-snap` |
 | `continuity` warns of a pop | An element is shown or removed in one frame without a fade, a move or a cover: give it an entrance (`data-fx`) or an exit, or keep it mounted and fade it |
+| `reading-time` warns | A text is gone, or on the move, before it can be read: the line names its words, the seconds it rests and the seconds it needs. Hold the scene longer, bring the line in earlier, or say it in fewer words. A SKIP names a text it could not time: no attribute takes a text out of the count, so make it whole and still for a moment, or accept the SKIP as "not judged" |
+| `pictures` FAIL on a stretched picture, or warns of a cropped or soft one | The box is not the picture's shape. Give it the picture's aspect, or set `object-fit: contain` (whole) or `cover` (cut; mark a crop you mean with `data-crop` on the picture). A transform that scales one axis more than the other squashes it: scale both alike. Soft: the source has fewer pixels than the frame draws, so use a larger one or draw it smaller |
 | `presses` warns, `clicker` FAIL | Two poses look identical, so a press did nothing a viewer can see: fold it into its neighbour or add a visible change. `clicker` fails on a zero-length press or a `draw` that throws at some pose: add `steps` or content and inspect it with `stills --only N` |
 | `offline` FAIL | A resource is fetched over the network. Ask the user, then store the file beside the piece and reference it by relative path |
 | Soft picture, or emoji that differ elsewhere | The MP4 was scaled (set the real size in the piece), or emoji came from the system font (use inline SVG) |

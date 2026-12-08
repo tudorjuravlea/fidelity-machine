@@ -72,20 +72,21 @@
   <div class="beside">
     <p class="kicker" data-fx="fade" data-at="0.6">One device, left half</p>
     <h2 class="title" data-fx="rise" data-at="0.8">Alone on the left, it turns to the right.</h2>
-    <p class="lede" data-fx="fade" data-at="1.2">Its face is toward the words beside it, it stands on the lock's half panel, and it takes the whole band from the top margin to the bottom one.</p>
+    <p class="lede" data-fx="fade" data-at="1.2">It faces the words and fills the whole band.</p>
   </div>
 </section>
 
-<!-- 2. a row of three, a tablet between two phones: flat to the viewer, rising one after the other -->
+<!-- 2. a row of three, a tablet between two phones: flat to the viewer, rising one after the other. The tablet shows
+        the phone's still, which its wider screen cuts: a crop this piece means, so its canvas says data-crop -->
 <section data-scene="row">
   <div class="head">
     <p class="kicker" data-fx="fade" data-at="0.2">Three devices</p>
     <h2 class="title ln" data-fit="1" data-fx="rise" data-at="0.3">A row stands flat.</h2>
-    <p class="lede" data-fx="fade" data-at="0.6">Two or more devices face the viewer; every one inherits the row's band.</p>
+    <p class="lede" data-fx="fade" data-at="0.6">A row of devices faces the viewer; each inherits its band.</p>
   </div>
   <div class="device-row" data-each="rise" data-at="0.7" data-stagger="0.35" data-d="80">
     <div class="device"><div class="device__body"><div class="device__shell"><div class="device__screen"><canvas class="device__media" data-still width="390" height="844"></canvas></div><i class="device__island"></i></div></div></div>
-    <div class="device device--tablet"><div class="device__body"><div class="device__shell"><div class="device__screen"><canvas class="device__media" data-still width="390" height="844"></canvas></div><i class="device__island"></i></div></div></div>
+    <div class="device device--tablet"><div class="device__body"><div class="device__shell"><div class="device__screen"><canvas class="device__media" data-still data-crop width="390" height="844"></canvas></div><i class="device__island"></i></div></div></div>
     <div class="device"><div class="device__body"><div class="device__shell"><div class="device__screen"><canvas class="device__media" data-still width="390" height="844"></canvas></div><i class="device__island"></i></div></div></div>
   </div>
 </section>
