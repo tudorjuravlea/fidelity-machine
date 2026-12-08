@@ -78,7 +78,7 @@ verified, which means it cannot ship:
   fixed widths on them; ≥2 lines of vertical slack on labels/errors/empty states;
   `overflow-x-hidden` on `main`. Slots stay flexible because verify renders the LONGEST
   locale in `screens[].locales` — copy must reflow, not clip.
-- All colors/spacing/type via CSS vars derived from the lock (`../assets/tokens.css`).
+- All colors/spacing/type via CSS vars derived from the lock (`assets/tokens.css`).
   Raw hex outside `:root` fails adherence-lint (exit 1).
 - Slot text follows the content layer BEFORE visual verify (`./microcopy-patterns.md`,
   `./microcopy-voice.md`); three-gate order per `../CONTRACT.md`: content/compliance →

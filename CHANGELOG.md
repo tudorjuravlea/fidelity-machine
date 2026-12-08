@@ -17,6 +17,55 @@ lock-impacting changes are classified per CONTRACT.md §Change classes.
   orders. No script changes.
 
 ### Added
+- **A scaffolded skill's files are held to the tree, and set-up says what it did not check.**
+  Four things, each with a test that failed first.
+  *The entry file.* A skill is scaffolded into a temp folder and its real `SKILL.md` is read:
+  every reference (the engine's and the skill's own) is named by the entry file or by a
+  reference reachable from it, every path the entry names exists, the frontmatter `name` is the
+  folder, the `description` keeps the clause that it is never triggered automatically, and the
+  file stays under a byte ceiling. A reference counts as named by its file name alone or with
+  the folder it is in: not inside a web address, a wrong folder or an HTML comment. Paths are
+  compared letter for letter, so a name in another case fails on a file system that would not
+  mind. An excuse fails when what it excuses becomes reachable, appears or is no longer named.
+  First red: `references/delegation.md` was named by nothing; the template's index has a line
+  for it now. The existing path test also reads the references and the scaffold: twelve paths
+  did not resolve. Five were wrong text and are fixed (`references/behavior-kit.md`,
+  `references/mode-b.md`, `references/spec-capture.md`, the social archetypes); five are what a
+  motion piece links through its `kit` folder, read now as the engine's `runtime/motion/` that
+  folder is a link to; two are excused by name with a reason.
+  *`new-system.mjs --out <dir>`* writes the skill to `<dir>/<name>/`. Its `SKILL.md` names the
+  lock from the skill's own folder, and the note in its capture folder names the engine as
+  `ENGINE`, the name `SKILL.md` gives it, so a skill scaffolded into a project holds no path of
+  the machine it was made on: a test reads every file of the tree for one. Without `--out`: the
+  home skills folder and the same bytes as before, the engine's own path in that note included,
+  pinned by a test that gives the script a throwaway home. The script now refuses, exit
+  2 and nothing written, what it used to accept or crash on: a name ending in a hyphen or with
+  two in a row (a stack trace before, when no title was given), a name over 64 characters or a
+  description over 1,024 (both tested either side of the limit), a title with a line break or
+  another control character (it wrote frontmatter keys of its own; every character of the class
+  is tried), a flag it does not know (`--ouput` wrote to the home folder), a flag with no value
+  or an empty one. A folder that cannot be written is a message and exit 2, not a stack trace
+  and exit 1; what the failed run made is removed, and nothing that was there before it.
+  *`setup-check.mjs`* reports the tools other scripts send the reader to it for: `esbuild`,
+  `react`, `react-dom`, `ffmpeg`, `ffprobe`. They are optional: an absent one gets an `[absent]`
+  line with what stops and how to add it, the verdict stays `READY` and names what is not
+  available, exit 0. A core package missing is `NOT READY`, exit 2, as before. `FFMPEG` is read
+  as `motion.mjs` reads it (the path of a file) and `FFPROBE` as `activity.mjs` does (a path,
+  or a command name on PATH); with a command name in `FFMPEG` that is on PATH the line says
+  the export stops and `activity.mjs` runs. Before this, a machine without the bundler was sent
+  to setup-check by `ui-sdk.mjs update` and told all checks passed. A test reads every string
+  in `scripts/` that names setup-check and requires setup-check to report on what the message
+  is about.
+  *The workflow* names each action by its full commit with the version in a comment (both were
+  `@v4`, a tag that can be moved). A test reads one shape, `uses: owner/repo@<commit> # v1.2.3`
+  on one line, and fails by name on any other line that carries the key (in braces, in quotes,
+  the action on the line below, commented out, or the word and its colon in a comment).
+  Planted breaks: 114 of 114 caught, in eleven lists enrolled in CI.
+  **On real work (read-only):** 14 skill entry files above 72 locks. None has a name or a
+  description over the limit; 1 lacks the never-automatic clause; 7 sit in a folder that is not
+  their name (working copies); 7 are over the ceiling, which holds the template's output and
+  not a skill that has grown. Every one leaves several references unnamed: a skill scaffolded
+  earlier never learns of an index line added since. That is not fixed here.
 - **Three tests no longer assume this tree's own fixtures** (found by carrying the engine into a
   tree that vendors it). The no-browser harness drives any script that loads the browser package
   and takes `--lock` with the golden lock alone, listed or not, so a script a tree adds beside

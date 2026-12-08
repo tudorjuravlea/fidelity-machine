@@ -13,6 +13,7 @@ export default {
     { name: 'a count nobody measures', find: 'Thresholds are law:', replace: 'Thresholds are law across nine gates:' },
     { name: 'a command for a script that is not there', find: 'node scripts/release-check.mjs', replace: 'node scripts/release-checks.mjs' },
     { name: 'a flag the script does not know', find: '--calibrate', replace: '--calibration', count: 2 },
+    { name: 'a flag the scaffolder does not take, though it stores its flags by name', find: '--title "My Brand"', replace: '--titel "My Brand"' },
     { name: 'a path that is not there', find: 'references/behavior-kit.md', replace: 'references/behaviour-kit.md' },
     { name: 'a root document that is not there', find: '`CONTRIBUTING.md`', replace: '`CONTRIBUTORS.md`' },
     { name: 'a gap in the steps', find: '### Step 5:', replace: '### Step 9:' },

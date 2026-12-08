@@ -75,8 +75,8 @@ The same parts exist for React, and the engine pins that build at the same versi
 is loaded when the page renders.
 
 - Import each component from its own entry: `import { Tabs, TabsList, TabsTab, TabsPanel } from
-  '@ui-sdk/react/tabs'`. The part names are the web tags in Pascal case; `COMPOSITION.md` shows
-  the same tree.
+  '@ui-sdk/react/tabs'`. The part names are the web tags in Pascal case;
+  `ENGINE/runtime/ui-sdk/COMPOSITION.md` shows the same tree.
 - The parts render their own elements and take `className`. Change a part's element with its
   `render` prop, never by wrapping it in another element.
 - Put the behaviour **inside** the library component, once. Mode A forbids restyling a bound

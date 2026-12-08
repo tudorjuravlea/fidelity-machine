@@ -75,4 +75,4 @@ the tell of a template run.
 The archetypes and their fixed/variable split are re-expressed from oh-my-cover-design (MIT) and
 its derivative gbro-cover-design (MIT), where they are prompts for an image model; here the
 person is a captured asset and the composition is built and gated like any lock screen
-(`../../NOTICE`).
+(`ENGINE/NOTICE`).

@@ -7,7 +7,8 @@
 //
 // What is held:
 //   commands   every `x.mjs --flag` names a script that exists and a flag its source knows
-//   paths      every engine path in backticks exists
+//   paths      every engine path in backticks exists; this one also reads the references and the
+//              skill scaffold, enrolled by walking their folders
 //   counts     every "<number> <rules|rounds|scripts|…>" is bound to a measure below and equals it;
 //              a count nobody bound fails, and so does a binding that no sentence uses any more
 //   the tree   CONTRACT.md's tree diagram and the real one name the same folders, scripts and
@@ -19,17 +20,22 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
-const exists = (rel) => existsSync(path.join(ROOT, rel));
+// In the tree, letter for letter: a file system that ignores case says yes to `Spec.md` for
+// `spec.md`, and the next machine says no. So a path is looked up in the listings, part by part.
+const exists = (rel) => path.posix.normalize(rel).split('/').filter((part) => part && part !== '.').every((part, i, parts) => readdirSync(path.join(ROOT, ...parts.slice(0, i))).includes(part));
 const isDir = (rel) => exists(rel) && statSync(path.join(ROOT, rel)).isDirectory();
 const list = (rel) => readdirSync(path.join(ROOT, rel)).filter((n) => !n.startsWith('.') && !/ \d+(\.\w+)?$/.test(n)).sort();
 
 const DOCS = list('.').filter((n) => n.endsWith('.md') && n !== 'CHANGELOG.md');
+const walk = (rel) => list(rel).flatMap((n) => (isDir(`${rel}/${n}`) ? walk(`${rel}/${n}`) : [`${rel}/${n}`]));
+// The documents a skill's agent is sent to. They name the engine's files and a skill's own.
+const SKILL_DOCS = ['references', 'skill-scaffold'].flatMap(walk).filter((n) => n.endsWith('.md'));
 const TOP_DIRS = list('.').filter((n) => isDir(n) && n !== 'node_modules');
 const SCRIPTS = list('scripts').filter((n) => n.endsWith('.mjs'));
 const where = (doc, text, index) => `${doc}:${text.slice(0, index).split('\n').length}`;
@@ -41,8 +47,10 @@ test('the documents are enrolled by listing the root, and the floor holds', () =
 
 // ---------------------------------------------------------------- commands
 
-// A script whose parser takes any --flag (`args[a.slice(2)] = …`) cannot be disproved by a search.
+// A script whose parser takes any --flag (`args[a.slice(2)] = …`) cannot be disproved by a search,
+// unless it keeps the list of the flags it takes: then that list is where a flag has to be.
 const GENERIC_PARSER = /\.slice\(2\)\s*\]?\s*\]\s*=|\[\s*[a-z]+\.slice\(2\)\s*\]\s*=/;
+const LISTS_ITS_FLAGS = /^const FLAGS = \[/m;
 // Flags that belong to the program in front of the script, not to the script.
 const NOT_THE_SCRIPTS = new Set(['--test', '--import', '--check', '--package-lock-only']);
 
@@ -94,7 +102,7 @@ test('every command a document shows names a script that exists and flags its so
       const file = locate(c.token);
       if (!file) { wrong.push(`${c.at} names ${c.token}, which is not in the tree`); continue; }
       const src = read(file);
-      if (GENERIC_PARSER.test(src)) continue;
+      if (GENERIC_PARSER.test(src) && !LISTS_ITS_FLAGS.test(src)) continue;
       for (const flag of c.flags) {
         if (NOT_THE_SCRIPTS.has(flag) && !src.includes(`'${flag}'`)) continue;
         if (!src.includes(flag)) wrong.push(`${c.at} shows ${c.token} ${flag}, and ${file} never mentions ${flag}`);
@@ -109,14 +117,33 @@ test('every command a document shows names a script that exists and flags its so
 
 // Paths a document names that are not in a fresh tree, each with its reason.
 // An excuse no document uses any more fails the test.
-const NOT_IN_THE_TREE = new Map([]);
+const NOT_IN_THE_TREE = new Map([
+  ['scripts/analyze-activity.mjs', 'a file of the project a credits table names as its source, not of this tree'],
+  ['../../assets/tokens.css', 'what a motion piece links, written from the piece\'s own folder; derived beside the lock by the capture'],
+]);
+
+// What a motion piece links, written from the piece's own folder (<lock folder>/motion/<id>/), and
+// what it is in this tree: motion.mjs new makes `kit` beside the lock, a link to the engine's runtime.
+const FROM_A_PIECE = [['../../kit', 'runtime/motion']];
+
+// Where a path may be: in the engine, beside the document that names it, or, for the documents
+// that describe a skill, in the skill's tree as the scaffold lays it out (SKILL.md is the template).
+// A path that starts with a dot says where it is, and is looked for only there.
+const SKILL_TREE = ['skill-scaffold/root', 'skill-scaffold/capture'];
+const resolves = (doc, token) => {
+  if (/^\.\.?\//.test(token)) return exists(path.posix.join(path.posix.dirname(doc), token));
+  return exists(token) || exists(path.posix.join(path.posix.dirname(doc), token))
+    || (SKILL_DOCS.includes(doc) && (token === 'SKILL.md' || SKILL_TREE.some((dir) => exists(`${dir}/${token}`))));
+};
 
 test('every engine path in backticks exists', () => {
   const wrong = [];
   const used = new Set();
   let seen = 0;
+  let seenInSkillDocs = 0;
   const rootFiles = new Set(list('.').filter((n) => !isDir(n)));
-  for (const doc of DOCS) {
+  assert.ok(SKILL_DOCS.length >= 30, `only ${SKILL_DOCS.length} references and scaffold documents found`);
+  for (const doc of [...DOCS, ...SKILL_DOCS]) {
     const text = read(doc);
     for (const m of text.matchAll(/`([^`\s]+)`/g)) {
       let token = m[1].replace(/[,.;:]+$/, '').replace(/:\d+(-\d+)?$/, '').replace(/#[\w-]+$/, '');
@@ -125,17 +152,23 @@ test('every engine path in backticks exists', () => {
       const marked = /^(?:\$?ENGINE|~\/\.claude\/fidelity-machine)\//.test(token);
       if (doc === 'skill-template.md' && !marked) continue;
       token = token.replace(/^(?:\$?ENGINE|~\/\.claude\/fidelity-machine)\//, '');
+      const linked = FROM_A_PIECE.find(([from]) => token === from || token.startsWith(`${from}/`));
+      if (linked) token = linked[1] + token.slice(linked[0].length);
       const head = token.split('/')[0];
       const enginePath = (token.includes('/') && TOP_DIRS.includes(head)) || (!token.includes('/') && /^[A-Z][A-Z-]+(\.md)?$/.test(token) && /\.md$|^(LICENSE|NOTICE)$/.test(token));
-      if (!enginePath && !rootFiles.has(token)) continue;
+      // `./x` and `../x` say where they are: beside the document, or above it.
+      const relative = /^\.\.?\//.test(token);
+      if (!enginePath && !relative && !rootFiles.has(token)) continue;
       seen += 1;
+      if (SKILL_DOCS.includes(doc)) seenInSkillDocs += 1;
       const excused = [...NOT_IN_THE_TREE.keys()].find((k) => token === k || token.startsWith(`${k}/`));
       if (excused) { used.add(excused); continue; }
-      if (!exists(token)) wrong.push(`${where(doc, text, m.index)} names \`${token}\`, which is not in the tree`);
+      if (!resolves(doc, token)) wrong.push(`${where(doc, text, m.index)} names \`${token}\`, which is not in the tree`);
     }
   }
   assert.deepEqual(wrong, []);
   assert.ok(seen >= 40, `only ${seen} paths were read: the reader has gone blind`);
+  assert.ok(seenInSkillDocs >= 40, `only ${seenInSkillDocs} paths were read in the references and the scaffold: the reader has gone blind`);
   for (const k of NOT_IN_THE_TREE.keys()) assert.ok(used.has(k), `the excuse for ${k} is used by no document: delete it`);
 });
 

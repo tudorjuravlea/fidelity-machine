@@ -13,7 +13,7 @@ session, fresh lock in context.
 
 Never silently overwrite an existing lock. Adding screens/tokens to a project that already
 has one requires `--merge`; without it `capture-figma.mjs` refuses (exit 2, setup/usage).
-Hand-editing derived outputs (`../assets/tokens.css`, `../assets/tailwind.tokens.cjs`) is
+Hand-editing derived outputs (`assets/tokens.css`, `assets/tailwind.tokens.cjs`) is
 banned everywhere: edit the lock, re-derive.
 
 ## Route

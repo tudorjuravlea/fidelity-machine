@@ -26,8 +26,8 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -53,6 +53,17 @@ jobs:
       - run: node scripts/mutation-run.mjs fixtures/docs/readme.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/docs/contract.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/docs/doctrine.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/docs/reference-paths.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/docs/scaffold-paths.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/docs/motion-layouts-paths.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/docs/doc-claims-excuses.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/docs/skill-files.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/docs/skill-files-excuses.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/docs/new-system.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/docs/setup-check.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/docs/setup-check-pointers.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/docs/workflow-pins.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/docs/workflow-pins-reader.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/harness/no-browser.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/harness/missing-input.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/verify/verify-check.mutations.mjs
@@ -80,8 +91,8 @@ jobs:
     name: pixel self-test (macOS, reference platform)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -94,8 +105,8 @@ jobs:
     runs-on: windows-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm

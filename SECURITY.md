@@ -36,10 +36,11 @@ The network is reached only here, each on an explicit command:
 
 ## What the engine writes, and where
 
-- `scripts/new-system.mjs` writes a skill under `~/.claude/skills/<name>/` (the instantiated
-  SKILL.md, the scaffold's durable docs, evals, gauntlet, tools and a `captures/<capture>/`
-  tree) and nothing outside it. It does not run a script afterwards, write a hook, or edit any
-  settings file.
+- `scripts/new-system.mjs` writes a skill under `~/.claude/skills/<name>/`, or under
+  `<dir>/<name>/` when it is given `--out <dir>` (the instantiated SKILL.md, the scaffold's
+  durable docs, evals, gauntlet, tools and a `captures/<capture>/` tree) and nothing outside
+  it. When a write fails it removes what that run made. It does not run a script afterwards,
+  write a hook, or edit any settings file.
 - `scripts/capture-figma.mjs` writes the lock it is pointed at and the derived token files in
   `assets/` beside it, and refuses to overwrite an existing lock without `--merge`.
 - `render.mjs`, `geometry.mjs`, `layout-audit.mjs`, `operability-audit.mjs`, `diff.mjs`,
