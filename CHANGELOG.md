@@ -5,6 +5,46 @@ lock-impacting changes are classified per CONTRACT.md §Change classes.
 
 ## Unreleased
 
+### Changed
+- **A page that is not local is opened sandboxed or not at all, and the motion server hands out
+  listed file types only.** Measured first: the pinned browser package starts Chromium with its
+  sandbox off unless asked, every script asked for nothing, and `render.mjs` and
+  `operability-audit.mjs` take a screen `url` that may be `http(s)://`. (The other half of the
+  worry was smaller than it looked: `--allow-file-access-from-files` gives an `http` page no
+  way to a local file, with or without it; it matters for a `file://` page, which can read any
+  file.) Every script now starts the browser through one helper, `scripts/launch-core.mjs`. A
+  local file or a loopback address is started exactly as before. Any other page gets the sandbox
+  and never the file-access argument; if the browser does not start sandboxed the script exits 5
+  and says why, and `--accept-no-sandbox` (both scripts) lets that one run go on, said on the
+  terminal and written to the new `launch` record in the geometry and operability reports.
+  `verify.mjs` does not hand the flag on. Separately, `scripts/path-core.mjs` turns a path
+  somebody else wrote into an open file: contained by its real location, of a listed type by its
+  real name, a regular file, the same file after opening as before. `motion.mjs serve`, and the
+  server a packed deck carries, read through it, so `/.env` and a picture's name linking to one
+  are now answered like a missing file (404, the reason on the server's terminal) where they
+  were handed out as bytes; containment itself already held. The same answer goes to any name
+  that starts with a dot, or sits under a folder that does, whatever its type; a take is not
+  written through a link; a reader that hangs up no longer leaves the file open. The table gains
+  `.vtt`, `.srt`, `.mov`, `.m4v`, `.ogg`, `.ogv`, `.opus`, `.aac`, `.flac` and `.ico`.
+  Not served, by decision: `.map`, `.glb`, `.gltf`, `.csv`, `.xml`, `.webmanifest`, `.cjs` and
+  any type the table does not list (a piece that needs one adds it to the table, with a reason).
+  A page on a loopback address no longer gets the file-access argument (it is not a file), the
+  helper passes on only the launch arguments it lists, and a page whose main frame leaves its
+  class after it was opened (a loopback address that redirects to another host), or that opens
+  a window on an address of the other class, is closed and the run ends at once with exit 5,
+  without waiting for the browser to close (that wait could last for ever); a window is judged
+  by the request for its address, before that address answers; the report's
+  `launch` record says where the page `landed`. What that does
+  not hold (frames, scripts and requests inside a local page) is said in CONTRACT.md §Browser
+  launch and SECURITY.md. `release-check.mjs` now keeps the loopback names and a host somebody
+  owns as two classes: the files that may spell the first are not excused from the second.
+  CONTRACT.md
+  has §Browser launch and §Files read by path; SECURITY.md says what a remote screen and the
+  flag mean. Every planted break is caught, and CI runs the lists.
+  **On real work (read-only):** 62 trees with screens, 6 with motion pieces, 63 pieces and 130
+  files under them: 2 files are of a type the server no longer hands out, neither is loaded by
+  a page, and no piece's source names a local file outside the table. Nothing to fix.
+
 ### Fixed
 - **Four holes in what `adherence-lint.mjs` reads from source**: false alarms on copy in a script
   file, a colour a utility class hides, a file skipped without a word, and a phone height set by a

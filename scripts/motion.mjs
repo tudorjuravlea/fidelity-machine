@@ -34,6 +34,8 @@ import pixelmatch from 'pixelmatch';
 import pngjs from 'pngjs';
 import { PIXELMATCH_THRESHOLD } from './pixelmatch-threshold.mjs';
 import { recordBoxes, analyseContinuity } from './continuity-core.mjs';
+import { launchBrowser } from './launch-core.mjs';
+import { openContained } from './path-core.mjs';
 
 // Loaded at run time so that a machine without the package gets a setup error (exit 2) and the
 // way to fix it, not an uncaught module error: Node exits 1 on those, and 1 means a fidelity
@@ -60,7 +62,7 @@ const CHROMIUM_CHANNEL = 'chromium';
 // Without file access Chromium refuses the kit's ES module imports from a file:// document. The two raster flags:
 // rasterise on the CPU and in whole tiles, so an edge is painted the same whatever was painted before it (render.mjs keeps its
 // raster path until its stored references are re-measured).
-const LAUNCH_ARGS = ['--allow-file-access-from-files', '--disable-gpu-rasterization', '--disable-partial-raster'];
+const LAUNCH_ARGS = ['--disable-gpu-rasterization', '--disable-partial-raster'];
 const LINT_TIMEOUT_MS = 180000;
 // After the last screenshot the offline gate waits two painted frames, then until nothing is in flight and nothing
 // new was asked for during IDLE_MS (capped at SETTLE_CAP_MS) — late timers and transitionend handlers count.
@@ -428,7 +430,9 @@ function netRecorder(L) {
 async function launch(L) {
   const build = checkChromiumBuild(L.lock);
   try {
-    return { browser: await chromium.launch({ headless: true, channel: CHROMIUM_CHANNEL, args: LAUNCH_ARGS }), build };
+    // a piece is always a file under the lock: a local target, launched with file access as before (launch-core.mjs)
+    const { browser } = await launchBrowser(chromium, { target: pathToFileURL(L.lockDir).href, channel: CHROMIUM_CHANNEL, fileAccess: true, args: LAUNCH_ARGS });
+    return { browser, build };
   } catch (e) {
     fail(EXIT.RENDER, `exit 5 (render failure/environment): could not launch pinned Chromium (channel "${CHROMIUM_CHANNEL}"): ${e.message}. Run scripts/setup-check.mjs.`);
   }
@@ -1166,10 +1170,10 @@ function pack(L, piece) {
   if (haveStills) fs.cpSync(stills, path.join(dir, '.motion', piece.id, 'stills'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'serve.mjs'), [
     '// Serves this folder for the deck in it: node serve.mjs [--port 5340] [--open]. Needs Node 20+ and a Chromium browser.',
-    '// serveMotion below is a verbatim copy of the function in the engine\'s scripts/motion.mjs, made when this folder was packed.',
+    '// serveMotion below is a verbatim copy of the function in the engine\'s scripts/motion.mjs, and openContained of the one in scripts/path-core.mjs, made when this folder was packed.',
     "import fs from 'node:fs';", "import path from 'node:path';", "import http from 'node:http';", "import { spawn } from 'node:child_process';",
     "import { fileURLToPath } from 'node:url';", '',
-    serveMotion.toString(), '', openUrl.toString(), '',
+    openContained.toString(), '', serveMotion.toString(), '', openUrl.toString(), '',
     "const root = path.dirname(fileURLToPath(import.meta.url)), argv = process.argv.slice(2);",
     "const port = argv.includes('--port') ? Number(argv[argv.indexOf('--port') + 1]) : 5340;",
     "const { server, url } = await serveMotion({ root, kit: path.join(root, 'kit'), port });",
@@ -1187,18 +1191,22 @@ function pack(L, piece) {
 
 // --------------------------------------------------------------------------------------------------------- serve
 
-// Self-contained on purpose (only fs, path, http from its module): pack copies its source into a portable folder.
-// Serves `root` read-only on the loopback address, with /kit/* from `kit`. Requests are answered by a short chain:
-// the request must name this server as its host; a POST may only file a take for a deck; anything else is a GET for
-// a file whose real path stays inside its base. Range requests (media) and no-store throughout. The one host spelled
+// Self-contained on purpose (only fs, path, http and openContained from its module): pack copies its source, and
+// openContained's, into a portable folder. Serves `root` read-only on the loopback address, with /kit/* from `kit`.
+// Requests are answered by a short chain: the request must name this server as its host; a POST may only file a take
+// for a deck, under the base; anything else is a GET for a file whose real path stays inside its base, has no name
+// starting with a dot on the way and whose real type is one of the kinds below (path-core.mjs). A file that is
+// refused is answered like one that is not there, 404, and the reason goes to this terminal. Range requests (media),
+// served from the descriptor that was checked, and no-store throughout. The one host spelled
 // out below is the IPv4 loopback, so nothing beyond this machine can reach the server or file a take.
 function serveMotion({ root, kit, port = 5340, host = '127.0.0.1' }) {
   const kinds = {
-    'text/html; charset=utf-8': ['.html', '.htm'], 'text/plain; charset=utf-8': ['.txt'], 'text/css': ['.css'],
+    'text/html; charset=utf-8': ['.html', '.htm'], 'text/plain; charset=utf-8': ['.txt', '.srt'], 'text/vtt; charset=utf-8': ['.vtt'], 'text/css': ['.css'],
     'text/javascript': ['.js', '.mjs'], 'application/json': ['.json'], 'application/pdf': ['.pdf'], 'application/wasm': ['.wasm'],
     'image/png': ['.png'], 'image/jpeg': ['.jpg', '.jpeg'], 'image/webp': ['.webp'], 'image/avif': ['.avif'], 'image/gif': ['.gif'], 'image/svg+xml': ['.svg'],
-    'font/woff2': ['.woff2'], 'font/woff': ['.woff'], 'font/ttf': ['.ttf'], 'font/otf': ['.otf'],
-    'video/mp4': ['.mp4'], 'video/webm': ['.webm'], 'audio/mpeg': ['.mp3'], 'audio/wav': ['.wav'], 'audio/mp4': ['.m4a'],
+    'image/x-icon': ['.ico'], 'font/woff2': ['.woff2'], 'font/woff': ['.woff'], 'font/ttf': ['.ttf'], 'font/otf': ['.otf'],
+    'video/mp4': ['.mp4', '.m4v'], 'video/webm': ['.webm'], 'video/quicktime': ['.mov'], 'video/ogg': ['.ogv'],
+    'audio/mpeg': ['.mp3'], 'audio/wav': ['.wav'], 'audio/mp4': ['.m4a'], 'audio/ogg': ['.ogg', '.opus'], 'audio/aac': ['.aac'], 'audio/flac': ['.flac'],
   };
   const typeOf = (file) => Object.keys(kinds).find((t) => kinds[t].includes(path.extname(file).toLowerCase())) ?? 'application/octet-stream';
   const TAKE_FILES = { 'take.json': 2e6, 'voice.webm': 300e6 };
@@ -1216,13 +1224,18 @@ function serveMotion({ root, kit, port = 5340, host = '127.0.0.1' }) {
   let self = null;   // "<host>:<port>" once listening — the only Host this server answers
   const reply = (res, status, headers = {}, body = '') => { res.writeHead(status, { 'cache-control': 'no-store', ...headers }); res.end(body); };
 
-  // a path inside `b`, by its real location (a symlink inside the lock that leads out is refused)
+  // a file inside `b`, opened: by its real location and its real type (path-core.mjs). No size cap: a film is sent
+  // in ranges from the descriptor and never held in memory.
+  // A listed type is not a reason to hand out .env.json or .vscode/settings.json: nothing is served whose real
+  // place has a name starting with a dot on the way, folder or file, but for .motion at the top (the stills and
+  // takes this server and motion.mjs write there).
+  const served = Object.values(kinds).flat();
   const inside = (b, rel) => {
-    const lexical = path.resolve(b, `.${rel}`);
-    if (lexical !== b && !lexical.startsWith(b + path.sep)) return { refused: true };
-    if (!fs.existsSync(lexical)) return { missing: true };
-    const real = fs.realpathSync(lexical);
-    return real === b || real.startsWith(b + path.sep) ? { file: real } : { refused: true };
+    const found = openContained(b, `.${rel}`, { extensions: served, maxBytes: Infinity });
+    const real = found.file ?? found.directory;
+    if (real === undefined || !path.relative(b, real).split(path.sep).some((part, i) => part.startsWith('.') && !(i === 0 && part === '.motion'))) return found;
+    if (found.fd !== undefined) fs.closeSync(found.fd);
+    return { refused: 'hidden' };
   };
   // bytes=a-b | bytes=a- | bytes=-n  →  [start, end] inclusive, null when absent, 'bad' when it cannot be served
   const rangeOf = (header, size) => {
@@ -1249,6 +1262,13 @@ function serveMotion({ root, kit, port = 5340, host = '127.0.0.1' }) {
     if (!body) return reply(res, 413, { connection: 'close' });
     const { data, bytes } = body;
     const dir = path.join(base, '.motion', deck, 'takes', stamp);
+    // A take is written under the served folder and nowhere else: no folder on the way that is already there, and
+    // not the file itself, may be a link (a takes folder linked out of the tree would be written through).
+    let there = dir;
+    while (there !== base && !fs.lstatSync(there, { throwIfNoEntry: false })) there = path.dirname(there);
+    let real = null;
+    try { real = fs.realpathSync(there); } catch { /* a link to nothing */ }
+    if (real !== there || fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false })?.isSymbolicLink()) return reply(res, 403, {}, 'takes folder leaves the served folder');
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, name), data);
     return reply(res, 201, { 'content-type': 'application/json' }, JSON.stringify({ saved: `.motion/${deck}/takes/${stamp}/${name}`, bytes }));
@@ -1263,22 +1283,27 @@ function serveMotion({ root, kit, port = 5340, host = '127.0.0.1' }) {
     const viaKit = pathname === '/kit' || pathname.startsWith('/kit/');
     if (viaKit && !kitBase) return reply(res, 404);
     let found = viaKit ? inside(kitBase, pathname.slice(4)) : inside(base, pathname);
-    if (found.refused) return reply(res, 403);
-    if (found.missing) return reply(res, 404);
-    if (fs.statSync(found.file).isDirectory()) {
+    if (found.directory) {
       // a piece's relative URLs (../../kit/…) need the folder form of its address
       if (!pathname.endsWith('/')) return reply(res, 308, { location: `${pathname}/${search}` });
       found = viaKit ? inside(kitBase, `${pathname.slice(4)}index.html`) : inside(base, `${pathname}index.html`);
-      if (!found.file) return reply(res, found.refused ? 403 : 404);
     }
-    const size = fs.statSync(found.file).size;
+    if (found.fd === undefined) {
+      // one answer for "not there" and for "there and refused": which it was is said here, not to the caller
+      if (found.refused) console.error(`serve: refused (${found.refused}) ${JSON.stringify(pathname).slice(0, 200)}`);
+      return reply(res, 404);
+    }
+    const { fd, size } = found;
     const head = { 'content-type': typeOf(found.file), 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff' };
     const range = rangeOf(req.headers.range, size);
-    if (range === 'bad') return reply(res, 416, { 'content-range': `bytes */${size}` });
+    if (range === 'bad') { fs.closeSync(fd); return reply(res, 416, { 'content-range': `bytes */${size}` }); }
     const [start, end] = range ?? [0, size - 1];
     res.writeHead(range ? 206 : 200, { 'cache-control': 'no-store', ...head, 'content-length': size ? end - start + 1 : 0, ...(range ? { 'content-range': `bytes ${start}-${end}/${size}` } : {}) });
-    if (req.method === 'HEAD' || size === 0) return res.end();
-    return fs.createReadStream(found.file, { start, end }).pipe(res);
+    if (req.method === 'HEAD' || size === 0) { fs.closeSync(fd); return res.end(); }
+    // a reader that hangs up must not leave the file open here: pipe() stops reading and does not close
+    const stream = fs.createReadStream(null, { fd, start, end });
+    res.on('close', () => stream.destroy());
+    return stream.pipe(res);
   }
 
   const server = http.createServer(async (req, res) => {

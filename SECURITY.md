@@ -29,8 +29,33 @@ The network is reached only here, each on an explicit command:
   leaves the lock's tree is recorded in the geometry report, and with lock `render.network:
   "offline"` any host not in `render.allowHosts` is refused and the run exits 5 (CONTRACT.md
   §Determinism invariant 8). `scripts/motion.mjs check` applies the same policy to a piece.
+- A screen's `url` may also be `http(s)://`, and then `render.mjs` and `operability-audit.mjs`
+  open a page the lock's author does not control. How the browser is started depends on where
+  the page is (CONTRACT.md §Browser launch). A local file is opened as before: Chromium's
+  sandbox off and file access on, so such a page can read any file you can. A page on a loopback
+  address is opened with the sandbox off and without file access. Open only local pages you
+  would run as a program. Any other page is opened with the sandbox on
+  and without file access, and if the sandbox does not start on your machine the script stops
+  with exit 5 instead of going on without it. `--accept-no-sandbox` lets that one run go on
+  unsandboxed; the terminal and the report then say so. Pass it only for a page you trust as
+  much as a local one. If a page's main frame leaves its class (a loopback server that redirects
+  to another host, a script that sends the page there), or the page opens a window on an address
+  of the other class, that page or window is closed and the run ends at once with exit 5,
+  naming the host; the request for that address has been made by then. The watch ends when the
+  script has read the page for the last time and written its files (CONTRACT.md says exactly
+  when). What is not held: a
+  frame, a script or any other request inside a local page may come from any host and runs with
+  the sandbox off. `render.mjs` records those requests, or refuses them in offline mode;
+  `operability-audit.mjs` does neither.
 - `scripts/motion.mjs serve` opens a loopback-only server for live presentation; the stage's
-  take recorder posts to that server and nowhere else (`runtime/motion/stage.js`).
+  take recorder posts to that server and nowhere else (`runtime/motion/stage.js`). It hands out
+  only the file types in its own table (pages, styles, scripts, JSON, text, PDF, pictures, fonts,
+  video, sound, captions) and only from the lock's folder and the kit's: a `.env` beside the
+  lock, or a picture's name linking to one, is answered like a file that is not there, 404
+  (CONTRACT.md §Files read by path), and so is anything whose name, or a folder on the way to
+  it, starts with a dot. A file of a listed type with a plain name is
+  still handed out, so keep a JSON or text file that holds a secret out of that folder. The
+  server a packed deck carries follows the same rule.
 - The Figma MCP is reached by the model, not by any script; `references/spec-capture.md`
   says how a personal access token is handled on the REST fallback (never echoed, never logged).
 

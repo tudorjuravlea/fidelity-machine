@@ -16,6 +16,7 @@
 //
 // Usage: node operability-audit.mjs --lock <path/to/design-lock.json> [--screen <id>] [--strict]
 //                                   [--no-patterns] [--max-stops <n>] [--ready-timeout <ms>]
+//                                   [--accept-no-sandbox]
 //   --screen omitted → every screen in the lock.
 //   --strict         → WARN findings fail the audit too (default: only ERROR fails).
 //   --no-patterns    → leave the driving passes out (the keys the borrowed checker presses, the
@@ -23,6 +24,10 @@
 //                      picture of a switch): only the rules that read the page as it stands run.
 //   --max-stops      → how many Tab stops to walk and photograph (default 80).
 //   --ready-timeout  → how long to wait for [data-render-ready] (default 15000 ms, as render.mjs).
+//   --accept-no-sandbox → a screen that is neither a local file nor on a loopback address is
+//                      opened with the browser's sandbox on, and the run is exit 5 if the sandbox
+//                      does not start; this opens it without one, and the report's `launch` says so
+//                      (scripts/launch-core.mjs).
 //   Renders at the screen's captureWidth × captureHeight and colorScheme, always at dpr 1.
 //   Writes .report/<screen>.operable.json (next to the lock).
 // Exit codes (CONTRACT.md): 0 pass · 1 operability finding (an ERROR, or a WARN under --strict)
@@ -36,6 +41,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { DEFAULT_MAX_STOPS, auditPage, probeClickListeners } from './operability-core.mjs';
+import { ACCEPT_NO_SANDBOX, launchBrowser, targetKind, watchLanding, within } from './launch-core.mjs';
 
 // Loaded at run time so that a machine without the package gets a setup error (exit 2) and the
 // way to fix it, not an uncaught module error: Node exits 1 on those, and 1 means a fidelity
@@ -48,7 +54,7 @@ try {
   process.exit(2);
 }
 
-const USAGE = `usage: node operability-audit.mjs --lock <path/to/design-lock.json> [--screen <id>] [--strict] [--no-patterns] [--max-stops <n>] [--ready-timeout <ms>]
+const USAGE = `usage: node operability-audit.mjs --lock <path/to/design-lock.json> [--screen <id>] [--strict] [--no-patterns] [--max-stops <n>] [--ready-timeout <ms>] [${ACCEPT_NO_SANDBOX}]
 exit codes: 0 pass · 1 operability finding · 2 setup/usage error · 5 render failure · 6 inconclusive (nothing judged)`;
 
 // The build render.mjs pins (channel "chromium" = Playwright's full Chromium, not the headless shell).
@@ -61,7 +67,7 @@ function die(code, msg) {
 }
 
 function parseArgs(argv) {
-  const args = { lock: null, screen: null, strict: false, patterns: true, maxStops: DEFAULT_MAX_STOPS, readyTimeout: 15000, help: false };
+  const args = { lock: null, screen: null, strict: false, patterns: true, maxStops: DEFAULT_MAX_STOPS, readyTimeout: 15000, acceptNoSandbox: false, help: false };
   const count = (flag, raw) => {
     const n = Number(raw);
     if (!Number.isInteger(n) || n < 1) die(2, `${flag} needs a whole number of 1 or more, got "${raw}"`);
@@ -76,6 +82,7 @@ function parseArgs(argv) {
     else if (a === '--no-patterns') args.patterns = false;
     else if (a === '--max-stops') args.maxStops = count(a, argv[++i]);
     else if (a === '--ready-timeout') args.readyTimeout = count(a, argv[++i]);
+    else if (a === ACCEPT_NO_SANDBOX) args.acceptNoSandbox = true;
     else die(2, `unknown argument "${a}"`);
   }
   return args;
@@ -121,11 +128,25 @@ async function main() {
   const reportDir = path.join(lockDir, '.report');
   await mkdir(reportDir, { recursive: true });
 
-  let browser;
-  try {
-    browser = await chromium.launch({ headless: true, channel: CHROMIUM_CHANNEL, args: ['--allow-file-access-from-files'] });
-  } catch (err) {
-    die(5, `exit 5 (render failure/environment): could not launch pinned Chromium (channel "${CHROMIUM_CHANNEL}"): ${err.message}. Run scripts/setup-check.mjs.`);
+  // One browser for each kind of screen (a file, a loopback address, any other), each started when
+  // its first screen comes up: a file keeps the file access it always had, a loopback page is
+  // opened without it, a page from anywhere else sandboxed and without it (scripts/launch-core.mjs).
+  const started = new Map();
+  // Bounded: a script that has its verdict does not wait on a browser that will not close.
+  const closeAll = () => within(5000, Promise.all([...started.values()].map((s) => s.browser.close().catch(() => {}))));
+  async function browserFor(url) {
+    const kind = targetKind(url);
+    if (!started.has(kind)) {
+      try {
+        started.set(kind, await launchBrowser(chromium, { target: url, channel: CHROMIUM_CHANNEL, fileAccess: true, acceptNoSandbox: args.acceptNoSandbox }));
+      } catch (err) {
+        await closeAll();
+        die(5, `exit 5 (render failure/environment): could not launch pinned Chromium (channel "${CHROMIUM_CHANNEL}"): ${err.message}. Run scripts/setup-check.mjs.`);
+      }
+      const { accepted } = started.get(kind).policy;
+      if (accepted) console.error(`operable note: sandbox off for every screen that is not local, accepted by ${accepted}`);
+    }
+    return started.get(kind);
   }
 
   let hadRenderFailure = false, hadFailure = false, hadInconclusive = false;
@@ -134,20 +155,39 @@ async function main() {
     for (const screen of targets) {
       const tag = `operable ${screen.id}:`;
       const url = resolveScreenUrl(screen.url, lockDir);
-      const context = await browser.newContext({
-        viewport: { width: screen.captureWidth, height: screen.captureHeight },
-        deviceScaleFactor: 1,
-        colorScheme: screen.colorScheme,
-        reducedMotion: 'reduce',
-      });
-      await context.addInitScript(probeClickListeners);
-      const page = await context.newPage();
+      const { browser, policy: launchPolicy } = await browserFor(url);
+      let context, page;
+      try {
+        context = await browser.newContext({
+          viewport: { width: screen.captureWidth, height: screen.captureHeight },
+          deviceScaleFactor: 1,
+          colorScheme: screen.colorScheme,
+          reducedMotion: 'reduce',
+        });
+        await context.addInitScript(probeClickListeners);
+        page = await context.newPage();
+      } catch (err) {
+        await context?.close().catch(() => {});
+        console.error(`${tag} exit 5 (render failure/environment): the browser started and then could not open a page: ${String(err.message).split('\n')[0]}.`);
+        hadRenderFailure = true;
+        continue;
+      }
+      // Where the main frame goes is watched from here on, and so is any window the page opens: one
+      // that leaves the class of address this browser was started for (a redirect, a script) ends the
+      // whole run, exit 5, in the step it is seen; screens after it are not audited. The browser is
+      // NOT closed first: closing one whose page is in the middle of going somewhere may never
+      // finish, and the process's end takes every browser along.
+      const landing = watchLanding(page, launchPolicy, { onLeft: (why) => {
+        console.error(`${tag} exit 5 (render failure/environment): ${why}.`);
+        process.exit(5);
+      } });
 
-      let result;
+      let result, landed;
       try {
         try {
           await page.goto(url, { waitUntil: 'load' });
         } catch (err) {
+          landing.left();
           console.error(`${tag} exit 5 (render failure): failed to load ${url}: ${err.message}`);
           hadRenderFailure = true;
           continue;
@@ -155,6 +195,7 @@ async function main() {
         try {
           await page.waitForSelector('[data-render-ready]', { state: 'attached', timeout: args.readyTimeout });
         } catch {
+          landing.left();
           console.error(
             `${tag} exit 5 (render timeout): [data-render-ready] did not appear within ${args.readyTimeout}ms at ${url}.\n` +
               'Contract: the page MUST set the data-render-ready attribute once fonts, data and layout are settled (the same contract render.mjs holds it to).'
@@ -162,17 +203,24 @@ async function main() {
           hadRenderFailure = true;
           continue;
         }
-        await page.evaluate(() => document.fonts.ready);
-        await page.mouse.move(screen.captureWidth - 1, screen.captureHeight - 1);
         try {
+          await page.evaluate(() => document.fonts.ready);
+          await page.mouse.move(screen.captureWidth - 1, screen.captureHeight - 1);
           result = await auditPage(page, { root: lockDir, maxStops: args.maxStops, patterns: args.patterns });
         } catch (err) {
+          landing.left();
           console.error(`${tag} exit 5 (render failure): the audit could not read the page: ${err.message}`);
           hadRenderFailure = true;
           continue;
         }
+        // The last look, and where the page is, read in one step. The audit defers what it cannot
+        // read rather than failing, and a page that left is not a deferral. No planted break holds
+        // this line: a page that left is closed, so the read before it has already failed.
+        landing.left();
+        landed = landing.landed();
       } finally {
-        await context.close();
+        await within(5000, context.close());
+        landing.done();
       }
 
       const errors = result.findings.filter((f) => f.level === 'ERROR');
@@ -199,6 +247,7 @@ async function main() {
         gate: 'operable',
         strict: args.strict,
         patterns: args.patterns,
+        launch: { ...launchPolicy, landed },
         status,
         summary: { errors: errors.length, warns: warns.length, deferred: result.deferred.length, checked: judged, linksNotJudged: notJudged },
         checked: result.checked,
@@ -219,7 +268,7 @@ async function main() {
       console.log(`${tag} report: ${reportPath}`);
     }
   } finally {
-    await browser.close();
+    await closeAll();
   }
 
   process.exit(hadRenderFailure ? 5 : hadFailure ? 1 : hadInconclusive ? 6 : 0);

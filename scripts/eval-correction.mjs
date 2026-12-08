@@ -298,6 +298,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { launchBrowser } from './launch-core.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ADHERENCE_LINT_SCRIPT = path.join(SCRIPT_DIR, 'adherence-lint.mjs');
@@ -931,9 +932,10 @@ async function screenshotHtml(htmlAbsPath, outPngPath) {
   let browser = null;
   try {
     const { chromium } = await import('playwright');
-    browser = await chromium.launch({ headless: true });
+    const url = pathToFileURL(htmlAbsPath).href;
+    ({ browser } = await launchBrowser(chromium, { target: url }));
     const page = await browser.newPage({ viewport: SCREENSHOT_VIEWPORT });
-    await page.goto(pathToFileURL(htmlAbsPath).href, { waitUntil: 'load', timeout: 15_000 });
+    await page.goto(url, { waitUntil: 'load', timeout: 15_000 });
     await page.waitForTimeout(200);
     const content = await page.evaluate(() => {
       const els = document.body ? document.body.querySelectorAll('*') : [];

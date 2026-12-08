@@ -52,3 +52,21 @@ test('the literal ban list still reads a vendored file that matches its hash', (
   assert.match(banned.stdout, /brand-leakage\s+FAIL/);
   assert.match(banned.stdout, /runtime\/ui-sdk\//, 'a banned word inside the vendored copy is still found');
 });
+
+// Two classes, not one: the files that sort this machine from every other have to spell the
+// loopback names, and are excused from that class alone. A host somebody owns is a hit in any file.
+test('a private host in a file that may spell the loopback names is still a hit; a loopback name in any other file is a hit of its own class', () => {
+  const dir = copyOfEngine();
+  for (const rel of ['scripts/launch-core.mjs', 'scripts/motion.mjs', 'fixtures/harness/launch.test.mjs']) {
+    appendFileSync(path.join(dir, rel), `\n// see http://build.${'inter'}${'nal'}/a and http://wiki.${'co'}${'rp'}/b\n`);
+  }
+  appendFileSync(path.join(dir, 'scripts', 'render.mjs'), `\n// see http://${'local'}${'host'}:3000/\n`);
+  const r = check(dir);
+  rmSync(dir, { recursive: true, force: true });
+  assert.match(r.stdout, /brand-leakage\s+FAIL/);
+  for (const rel of ['scripts/launch-core\\.mjs', 'scripts/motion\\.mjs', 'fixtures/harness/launch\\.test\\.mjs']) {
+    assert.match(r.stdout, new RegExp(`${rel}:\\d+\\s+\\[class:private-host\\]`), `${rel}: ${r.stdout.slice(-1500)}`);
+  }
+  assert.match(r.stdout, /scripts\/render\.mjs:\d+\s+\[class:loopback\]/, r.stdout.slice(-1500));
+  assert.doesNotMatch(r.stdout, /launch-core\.mjs:\d+\s+\[class:loopback\]/, 'the excused files stay excused from the loopback class');
+});

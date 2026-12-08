@@ -1,7 +1,7 @@
 // render.mjs — deterministic screenshot + geometry dump
 //
 // Contract: ../CONTRACT.md — §Invocation contract, §Determinism invariants (1–7), §Exit codes.
-//   node render.mjs --lock <path/to/design-lock.json> --screen <id>
+//   node render.mjs --lock <path/to/design-lock.json> --screen <id> [--accept-no-sandbox]
 //   → writes .render/<id>.png + .render/<id>.geometry.json + .render/<id>.layout.json next to the lock.
 //   A screen's relative url resolves against the lock's directory; a `?query` or `#hash` on `url`
 //   is kept on the navigation and ignored for path checks.
@@ -25,10 +25,14 @@
 //     in different letter case (same directory on a case-insensitive disk) counts as outside.
 //   - Requests issued after the final offline check (after the screenshot and the geometry
 //     reads) cannot affect the captured frame and are not observed.
-//   - Chromium launches with --allow-file-access-from-files: without it a file:// document (origin
-//     null) cannot import an ES module, so a lock screen that loads the motion runtime never gets
-//     ready. The flag widens what a file:// page may READ; those reads are requests like any other
-//     under lock.render.network (observed, and refused under "offline" outside the lock's tree).
+//   - For a local screen (a file, or http(s) on a loopback address) Chromium launches with
+//     --allow-file-access-from-files: without it a file:// document (origin null) cannot import an
+//     ES module, so a lock screen that loads the motion runtime never gets ready. The flag widens
+//     what a file:// page may READ; those reads are requests like any other under
+//     lock.render.network (observed, and refused under "offline" outside the lock's tree). A screen
+//     anywhere else is opened without the flag and with the sandbox on; if the sandbox does not
+//     start the run is exit 5 unless --accept-no-sandbox was passed, and the geometry JSON's
+//     `launch` records which it was (scripts/launch-core.mjs decides all of this).
 //   - A relative url's first "?" or "#" always starts the query/hash, so a file whose NAME
 //     contains "?" or "#" cannot be named by a relative url; reference it as a file:// url with
 //     the character encoded (%3F / %23).
@@ -37,6 +41,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { auditLayout, auditMirror, mirrorLocale } from './layout-audit-core.mjs';
+import { ACCEPT_NO_SANDBOX, launchBrowser, watchLanding, within } from './launch-core.mjs';
 
 // Loaded at run time so that a machine without the package gets a setup error (exit 2) and the
 // way to fix it, not an uncaught module error: Node exits 1 on those, and 1 means a fidelity
@@ -62,6 +67,9 @@ const CHROMIUM_CHANNEL = 'chromium';
 
 const EXIT = { PASS: 0, SETUP: 2, FONT_PARITY: 4, RENDER: 5 };
 
+// How long a script that has its verdict waits for the browser to close before it ends anyway.
+const CLOSE_WITHIN_MS = 5000;
+
 class ExitError extends Error {
   constructor(code, message) {
     super(message);
@@ -73,14 +81,15 @@ const fail = (code, message) => { throw new ExitError(code, message); };
 // ---------------------------------------------------------------- args + lock
 
 function parseArgs(argv) {
-  const args = { lock: null, screen: null };
+  const args = { lock: null, screen: null, acceptNoSandbox: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--lock') args.lock = argv[++i];
     else if (a === '--screen') args.screen = argv[++i];
+    else if (a === ACCEPT_NO_SANDBOX) args.acceptNoSandbox = true;
     else {
       fail(EXIT.SETUP, `exit 2 (setup/usage error): unknown argument "${a}".\n` +
-        'Usage: node render.mjs --lock <path/to/design-lock.json> --screen <id>');
+        `Usage: node render.mjs --lock <path/to/design-lock.json> --screen <id> [${ACCEPT_NO_SANDBOX}]`);
     }
   }
   if (!args.lock) fail(EXIT.SETUP, 'exit 2 (setup/usage error): missing required --lock <path/to/design-lock.json>.');
@@ -303,27 +312,44 @@ async function main() {
   const layoutPath = path.join(renderDir, `${screen.id}.layout.json`);
 
   let browser = null;
+  let launchPolicy = null;
   try {
     try {
-      // WHY the flag: Chromium refuses an ES module import from a file:// document (origin null), and
-      // a lock screen that loads the motion runtime is such a document. It has no rendering effect;
-      // the reads it permits still pass the request observer below like any other request.
-      browser = await chromium.launch({ headless: true, channel: CHROMIUM_CHANNEL, args: ['--allow-file-access-from-files'] });
+      // WHY file access: Chromium refuses an ES module import from a file:// document (origin null),
+      // and a lock screen that loads the motion runtime is such a document. It has no rendering
+      // effect; the reads it permits still pass the request observer below like any other request.
+      // The helper gives it to a local screen only, and opens any other with the sandbox on.
+      ({ browser, policy: launchPolicy } = await launchBrowser(chromium, { target: url, channel: CHROMIUM_CHANNEL, fileAccess: true, acceptNoSandbox: args.acceptNoSandbox }));
+      if (launchPolicy.accepted) console.error(`render note: sandbox off for this screen, accepted by ${launchPolicy.accepted}`);
     } catch (err) {
       fail(EXIT.RENDER, `exit 5 (render failure/environment): could not launch pinned Chromium (channel "${CHROMIUM_CHANNEL}"): ${err.message}. Run scripts/setup-check.mjs.`);
     }
 
     // Invariant 2 (exact dims) + invariant 4 (reduced motion). timezoneId pins the
     // rendered wall-clock of the frozen epoch across machines (clock-freeze corollary).
-    const context = await browser.newContext({
-      viewport: { width: screen.captureWidth, height: screen.captureHeight },
-      deviceScaleFactor: screen.dpr,
-      colorScheme: screen.colorScheme,
-      reducedMotion: 'reduce',
-      timezoneId: 'UTC',
-    });
-    await context.addInitScript(determinismInit, { epochMs: FROZEN_EPOCH_MS, seed: RNG_SEED });
-    const page = await context.newPage();
+    let context, page;
+    try {
+      context = await browser.newContext({
+        viewport: { width: screen.captureWidth, height: screen.captureHeight },
+        deviceScaleFactor: screen.dpr,
+        colorScheme: screen.colorScheme,
+        reducedMotion: 'reduce',
+        timezoneId: 'UTC',
+      });
+      await context.addInitScript(determinismInit, { epochMs: FROZEN_EPOCH_MS, seed: RNG_SEED });
+      page = await context.newPage();
+    } catch (err) {
+      fail(EXIT.RENDER, `exit 5 (render failure/environment): the browser started and then could not open a page: ${String(err.message).split('\n')[0]}.`);
+    }
+    // Where the main frame goes is watched from here on, and so is any window the page opens: one
+    // that leaves the class of address this browser was started for (a redirect, a script) ends the
+    // run, exit 5, in the step it is seen. The browser is NOT closed first: closing one whose page
+    // is in the middle of going somewhere may never finish, and the process's end takes it along.
+    let wrote = false;
+    const landing = watchLanding(page, launchPolicy, { onLeft: (why) => {
+      console.error(`exit 5 (render failure/environment): ${why}.${wrote ? ' The files already written for this screen are of the page before it left.' : ''}`);
+      process.exit(EXIT.RENDER);
+    } });
 
     // The main document is identified structurally — the main frame's navigation request for a
     // document — not by string equality with the lock's url: Chromium canonicalizes the navigation
@@ -603,9 +629,14 @@ async function main() {
     // the route blocks while the files are being written cannot reach an exit-0 geometry: an
     // exit-0 geometry never carries a blocked: true record. A request the page first issues after
     // this point can no longer affect the captured frame, and is not reported.
+    // The last look, and where the page is, read in one step with no await between. No planted
+    // break holds this line: a page that left is closed, so the read before it has already failed.
+    landing.left();
+    const landed = landing.landed();
     assertNothingBlocked();
     const externalRecords = [...external.values()].map((r) => ({ ...r }));
 
+    wrote = true;
     await mkdir(renderDir, { recursive: true });
     await writeFile(pngPath, png);
 
@@ -626,6 +657,7 @@ async function main() {
       chromiumBuildActual: chromiumInfo.buildDirActual,
       chromiumExecutablePath: chromiumInfo.executablePath,
       chromiumBuildWarning: chromiumInfo.warning,
+      launch: { ...launchPolicy, landed },
       fontCheckResults,
       figIds: figResults,
       network: { mode: network.mode, allowHosts: network.allowHosts },
@@ -634,6 +666,10 @@ async function main() {
     };
     await writeFile(geometryPath, `${JSON.stringify(geometry, null, 2)}\n`);
     await writeFile(layoutPath, `${JSON.stringify({ screenId: screen.id, mode: screen.mode ?? null, url, ...layoutAudit }, null, 2)}\n`);
+    // Once more now that the files are there, then no more: a page that left while they were being
+    // written is an exit 5 that says so, and what a page does after this is not looked at.
+    landing.left();
+    landing.done();
 
     const foundCount = figResults.filter((r) => r.found).length;
     console.log(`render ok: ${screen.id} → ${pngPath} (${screen.captureWidth}x${screen.captureHeight} css px @ dpr ${screen.dpr}) + ${path.basename(geometryPath)} (${foundCount}/${figResults.length} figIds found, ${fontCheckResults.length} font checks passed) + ${path.basename(layoutPath)} (${layoutAudit.findings.length} layout finding(s), ${layoutAudit.deferred.length} deferred)`);
@@ -653,7 +689,7 @@ async function main() {
       console.error(`render note: ${externalRecords.length} external request(s) — ${hostText} (a font or stylesheet fetched off-tree can change between runs; ${tail})`);
     }
   } finally {
-    if (browser) await browser.close().catch(() => {});
+    if (browser) await within(CLOSE_WITHIN_MS, browser.close());
   }
 }
 

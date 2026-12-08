@@ -69,6 +69,14 @@ jobs:
       - run: node scripts/mutation-run.mjs fixtures/docs/workflow-pins-reader.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/harness/no-browser.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/harness/missing-input.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/harness/launch.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/harness/launch-render.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/harness/launch-operable.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/harness/path.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/harness/path-serve.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/harness/launch-scan.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/harness/launch-window.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/ui-sdk/release-check-classes.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/verify/verify-check.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/lint/raw-colour-notations.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/lint/arbitrary-value-colours.mutations.mjs

@@ -202,7 +202,13 @@ section('1. Brand leakage');
     { label: 'local-user-path', re: /\/Users\/[^/\s]+|\/home\/[^/\s]+|C:\\Users\\/ },
     // scripts/motion.mjs binds its local presentation server to the loopback address on purpose (nothing
     // off this machine may reach the take upload); that literal is a bind default, not a leaked host.
-    { label: 'private-host', re: /localhost|127\.0\.0\.1|\b[\w.-]+\.(?:internal|corp|local)\b/i, exempt: ['scripts/motion.mjs'] },
+    // scripts/launch-core.mjs tells a page on this machine from one anywhere else, so it and its three
+    // test files have to spell the loopback names they sort; none of them names a host somebody owns.
+    // That excuse covers the loopback names and nothing else: a host somebody owns is its own class,
+    // with no file excused, so one written into any of these five is still found.
+    { label: 'private-host', re: /\b[\w.-]+\.(?:internal|corp|local)\b/i },
+    { label: 'loopback', re: /localhost|127\.0\.0\.1/i,
+      exempt: ['scripts/motion.mjs', 'scripts/launch-core.mjs', 'fixtures/harness/launch.test.mjs', 'fixtures/harness/launch-cli.test.mjs', 'fixtures/harness/launch.mutations.mjs'] },
     { label: 'private-memory-reference', scope: ['.md'], fix: "cite the repo's own doc or test instead of an agent's private notes",
       re: /\bfeedback_[a-z0-9_]+\b|\bMEMORY\.md\b|\bper (?:my|the|our|your) memory\b|\bmemory (?:file|note|drawer)s?\b/i },
     { label: 'scrub-scar', scope: ['.md'], fix: 'a name scrub left a doubled word — reread the sentence and rewrite it',
