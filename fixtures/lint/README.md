@@ -6,7 +6,7 @@ for. `scripts/lint-negatives.mjs` runs them all (CI runs it after `release-check
 
 ## What a fixture is
 
-One folder per section, `fixtures/lint/<section>/`:
+One folder per fixture, `fixtures/lint/<id>/`, at least one per section and named after it:
 
 - `design-lock.json`: a complete lock. It carries every optional field a section reads
   (imagery, figIds, lockedStrings, signatures, banned jargon, a disclosure inventory, a
@@ -16,7 +16,7 @@ One folder per section, `fixtures/lint/<section>/`:
   `<!-- lint-negative: <section> — <what was planted> -->`.
 - `tokens.dtcg.json`: a stand-in derived artifact whose hash the provenance receipt records.
 
-All 34 folders share one clean base, which lints to `No findings.`. Its copy is short on
+All 45 folders share one clean base, which lints to `No findings.`. Its copy is short on
 purpose: real sentence punctuation, the longest sentence 10 words, the button 2 words. A
 change to how a copy rule counts must not tip the base over a limit. Three folders add to the
 base what their section needs in order to run at all, not a fault: `scheme-mixing` carries a
@@ -26,6 +26,20 @@ quiet, and `phone-runnable` declares the page (`data-phone-runnable` on `<html>`
 section judges no other page. The base carries none of the phone baseline, so that fixture's
 section also warns once per missing baseline line, beside the planted error. Its rules are
 pinned one by one in `phone-runnable.test.mjs`.
+
+A section has a second folder where the same fault can hide in another file type or another
+notation. `raw-hex` has ten more: `raw-hex-tsx` and `raw-hex-ts` plant a hex in a script file
+beside a clean `screen.html` (the `.tsx` one among copy in the two places a hex is quiet, an id
+and links), `raw-hex-arbitrary-hsl`, `raw-hex-arbitrary-rgb` and `raw-hex-arbitrary-oklch` write
+a colour function with underscores for spaces inside a utility's arbitrary value, and three hold
+a colour that a reader of script once let go silent: `raw-hex-named-like-copy` (the default of a
+parameter named `placeholder`), `raw-hex-after-capital` (a hex after a capitalised keyword) and
+`raw-hex-below-backtick` (a styled template below a lone backtick in a regular expression),
+and two hold a colour that a reader of JSX text once excused: `raw-hex-between-string-tags` (a
+line of code between two tags written in strings) and `raw-hex-only-text` (an element whose
+text is nothing but a hex).
+`unread-source` holds a `.swift` file, a type no section reads: the SKIP row of
+`unreadable-values` that names it is the only finding.
 
 ## The one-fault rule
 

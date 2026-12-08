@@ -37,6 +37,96 @@
       "planted": "a hand-typed off-token hex on .btn background, outside :root"
     },
     {
+      "id": "raw-hex-tsx",
+      "section": "raw-hex",
+      "level": "ERROR",
+      "lock": "raw-hex-tsx/design-lock.json",
+      "src": "raw-hex-tsx",
+      "minCount": 1,
+      "planted": "Ticket.tsx: a hand-typed hex in a className, beside copy, an id and links that only look like one (jsx-colour-contexts.test.mjs holds the count to exactly one); screen.html is the clean base"
+    },
+    {
+      "id": "raw-hex-ts",
+      "section": "raw-hex",
+      "level": "ERROR",
+      "lock": "raw-hex-ts/design-lock.json",
+      "src": "raw-hex-ts",
+      "minCount": 1,
+      "planted": "theme.ts: a hand-typed hex as a value of a theme object, in a script file with no markup; screen.html is the clean base"
+    },
+    {
+      "id": "raw-hex-named-like-copy",
+      "section": "raw-hex",
+      "level": "ERROR",
+      "lock": "raw-hex-named-like-copy/design-lock.json",
+      "src": "raw-hex-named-like-copy",
+      "minCount": 1,
+      "planted": "Field.tsx: a hand-typed hex as the default of a parameter named placeholder; a name excuses nothing, only a text attribute written on a tag does; screen.html is the clean base"
+    },
+    {
+      "id": "raw-hex-after-capital",
+      "section": "raw-hex",
+      "level": "ERROR",
+      "lock": "raw-hex-after-capital/design-lock.json",
+      "src": "raw-hex-after-capital",
+      "minCount": 1,
+      "planted": "Card.tsx: a hand-typed hex after a CSS keyword written with a capital letter, in a style object; a word before a hex excuses nothing; screen.html is the clean base"
+    },
+    {
+      "id": "raw-hex-below-backtick",
+      "section": "raw-hex",
+      "level": "ERROR",
+      "lock": "raw-hex-below-backtick/design-lock.json",
+      "src": "raw-hex-below-backtick",
+      "minCount": 1,
+      "planted": "Box.tsx: a hand-typed hex in a styled template, below a regular expression that holds one backtick; no quote character earlier in a file hides what follows; screen.html is the clean base"
+    },
+    {
+      "id": "raw-hex-between-string-tags",
+      "section": "raw-hex",
+      "level": "ERROR",
+      "lock": "raw-hex-between-string-tags/design-lock.json",
+      "src": "raw-hex-between-string-tags",
+      "minCount": 1,
+      "planted": "build.ts: a hand-typed hex on a line between two tags that are written in strings; what stands between them is code, not the text of an element; screen.html is the clean base"
+    },
+    {
+      "id": "raw-hex-only-text",
+      "section": "raw-hex",
+      "level": "ERROR",
+      "lock": "raw-hex-only-text/design-lock.json",
+      "src": "raw-hex-only-text",
+      "minCount": 1,
+      "planted": "Chip.tsx: the text of an element that is nothing but a hex, a colour handed to a component; the label beside it is copy and stays quiet; screen.html is the clean base"
+    },
+    {
+      "id": "raw-hex-arbitrary-hsl",
+      "section": "raw-hex",
+      "level": "ERROR",
+      "lock": "raw-hex-arbitrary-hsl/design-lock.json",
+      "src": "raw-hex-arbitrary-hsl",
+      "minCount": 1,
+      "planted": "screen.html: an hsl colour written with underscores for spaces inside a utility's arbitrary value, on the sub line's class"
+    },
+    {
+      "id": "raw-hex-arbitrary-rgb",
+      "section": "raw-hex",
+      "level": "ERROR",
+      "lock": "raw-hex-arbitrary-rgb/design-lock.json",
+      "src": "raw-hex-arbitrary-rgb",
+      "minCount": 1,
+      "planted": "Balance.tsx: an rgb colour written with underscores for spaces inside a utility's arbitrary value, in a className; screen.html is the clean base"
+    },
+    {
+      "id": "raw-hex-arbitrary-oklch",
+      "section": "raw-hex",
+      "level": "ERROR",
+      "lock": "raw-hex-arbitrary-oklch/design-lock.json",
+      "src": "raw-hex-arbitrary-oklch",
+      "minCount": 1,
+      "planted": "screen.html: an oklch colour written with underscores for spaces inside a utility's arbitrary value, on the button's class"
+    },
+    {
       "id": "css-vars",
       "section": "css-vars",
       "level": "ERROR",
@@ -296,6 +386,15 @@
       "src": "unreadable-values",
       "minCount": 1,
       "planted": "an inline script assigns a style property from a template literal"
+    },
+    {
+      "id": "unread-source",
+      "section": "unreadable-values",
+      "level": "SKIP",
+      "lock": "unread-source/design-lock.json",
+      "src": "unread-source",
+      "minCount": 1,
+      "planted": "Panel.swift: a native view in a file type no section reads, holding a hand-typed colour nothing judges; the row that names the file is the only finding; screen.html is the clean base"
     },
     {
       "id": "token-scales",

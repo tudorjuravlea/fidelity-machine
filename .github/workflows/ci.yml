@@ -68,6 +68,11 @@ jobs:
       - run: node scripts/mutation-run.mjs fixtures/harness/missing-input.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/verify/verify-check.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/lint/raw-colour-notations.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/lint/arbitrary-value-colours.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/lint/jsx-colour-contexts.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/lint/unread-sources.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/lint/phone-height-classes.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/lint/fixture-file-types.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/lint/token-scales.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/capture/token-scales.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/lint/token-scales-schema.mutations.mjs

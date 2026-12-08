@@ -18,7 +18,11 @@
 //
 // Usage:
 //   node scripts/adherence-lint.mjs --lock <path/to/design-lock.json> [--src <dir>]
-//   --src defaults to the lock's directory. Scanned extensions: .html .css .jsx .tsx .js
+//   --src defaults to the lock's directory. Scanned extensions: .html .css .jsx .tsx .js .ts
+//   Extensions are matched without regard to case. Every other file under --src is not read, and
+//   one SKIP row names it by type (a type this file has never heard of included; twelve types by
+//   name, the rest counted), unless it is an image, a font, a data file or a document, a module
+//   script (.mjs .cjs .mts .cts: the tree's tooling) or a generated bundle (*.min.js, *.preview.html).
 //   Scope: the lock's own tree; a symlinked DIRECTORY is another tree and is not entered (a symlinked file is read).
 //
 // Exit codes (CONTRACT.md, uniform across all scripts):
@@ -37,6 +41,13 @@
 //     channel read from var()/calc(), and alpha 0, which is the `transparent` keyword. In .html
 //     both scans read CSS contexts only (htmlColorContexts): a hex in prose or in a non-colour
 //     attribute is copy.
+//     In a script file a hex is a finding wherever it stands, except in two places where its
+//     position in the syntax says it is copy: the value of a text attribute, a key or a test id
+//     written as one literal on a tag, and the text right after an element's opening tag or right
+//     before its closing tag (jsxCopySpans). No name and no word excuses a hex: a variable named
+//     `title`, a word before the hex, a fragment after a path and a private name (#add) all fire.
+//     Inside a utility's arbitrary value (`text-[hsl(0_100%_50%)]`, `[color:…]`) an underscore
+//     is a space, in every file type; in any other bracket group it stays an underscore.
 //     A colour keyword (`navy`, the 148 CSS named colours) is the same colour again: judged by the
 //     hex it paints (`white`/`black` WARN like #fff/#000), and read only where a keyword can only
 //     be a colour: a paint declaration, a paint attribute whose whole value is the keyword, a
@@ -101,8 +112,18 @@ const SELF_PATH = fileURLToPath(import.meta.url);
 const SCRIPT_DIR = dirname(SELF_PATH);
 const SKILL_ROOT = dirname(SCRIPT_DIR);
 
-const SRC_EXTS = new Set(['.html', '.css', '.jsx', '.tsx', '.js']);
-const JSY_EXTS = new Set(['.jsx', '.tsx', '.js']);
+const SRC_EXTS = new Set(['.html', '.css', '.jsx', '.tsx', '.js', '.ts']);
+const JSY_EXTS = new Set(['.jsx', '.tsx', '.js', '.ts']);
+// The files under --src that are neither read nor named. Silence is this closed list; a file of
+// any other type that no section reads is said so (checkUnreadSources), a type this file has
+// never heard of included. An extension is matched without regard to case.
+const SILENT_EXTS = new Set([
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.ico', '.bmp', '.svg', // images: artwork, not style a lint can hold to a token
+  '.woff', '.woff2', '.ttf', '.otf', '.eot', // fonts
+  '.json', '.md', '.txt', '.pdf', '.map', '.csv', '.yml', '.yaml', // data and documents
+  '.mjs', '.cjs', '.mts', '.cts', // module scripts: the tools a tree carries beside its screens
+]);
+const UNREAD_TYPES_SHOWN = 12; // types listed in the row; the rest are counted, so the row cannot flood
 const ANCHOR_HEX = new Set(['fff', 'ffffff', '000', '000000']); // WARN-only carve-out (see header)
 const BANNED_DISPLAY_FONTS = [ // hue's AI-default display list, plus system-ui (owner ruling):
   // the platform UI face as a heading is the same "no brand face chosen" default
@@ -351,7 +372,11 @@ function scriptBlocks(html) {
 
 // ---------------------------------------------------------------- source walking
 
-function walkSourceFiles(dir) {
+// Returns the files read, each with its extension in lower case (Page.HTML is a page). `unread`
+// collects the path of every other file the walk reached whose type is not in SILENT_EXTS: what
+// the lint was pointed at and did not read. A generated bundle left out by its name
+// (*.preview.html, *.min.js) is neither.
+function walkSourceFiles(dir, unread = []) {
   const out = [];
   const visit = (d) => {
     let entries;
@@ -367,7 +392,9 @@ function walkSourceFiles(dir) {
       // linted from its own source file. Scanning them is redundant (every finding would
       // be reported twice) and pathological: the CSS/hex scanners degrade superlinearly on
       // inlined multi-hundred-KB documents, which stalled full-directory runs for minutes.
-      if (entry.endsWith('.preview.html')) continue;
+      const lower = entry.toLowerCase();
+      if (lower.endsWith('.preview.html')) continue;
+      const ext = extname(lower);
       const p = join(d, entry);
       // A symlinked directory is another tree (the engine runtime linked in as `kit`, a shared
       // fonts folder, a sibling capture); the lint's scope is the lock's own tree, so it is not
@@ -375,12 +402,13 @@ function walkSourceFiles(dir) {
       let st;
       try { if (lstatSync(p).isSymbolicLink() && statSync(p).isDirectory()) continue; st = statSync(p); } catch { continue; }
       if (st.isDirectory()) visit(p);
-      else if (SRC_EXTS.has(extname(entry)) && !entry.endsWith('.min.js')) {
+      else if (lower.endsWith('.min.js')) continue;
+      else if (SRC_EXTS.has(ext)) {
         // A bare CR is a line break to HTML, CSS and JS alike, but every line count here splits
         // on \n: a CR-only file read as one line and put every finding on line 1. Each lone \r
         // becomes \n, one character for one, so every offset is unchanged and CRLF is untouched.
-        out.push({ abs: p, ext: extname(entry), content: readFileSync(p, 'utf8').replace(/\r(?!\n)/g, '\n') });
-      }
+        out.push({ abs: p, ext, content: readFileSync(p, 'utf8').replace(/\r(?!\n)/g, '\n') });
+      } else if (!SILENT_EXTS.has(ext)) unread.push(p);
     }
   };
   visit(dir);
@@ -639,18 +667,59 @@ function scanHexHits(buf) {
   return hits;
 }
 
+// A utility framework writes a space inside an arbitrary value as "_": text-[hsl(0_100%_50%)] is
+// hsl(0 100% 50%), and shadow-[0_1px_#0a0b0d_inset] holds the hex #0a0b0d. Each "_" inside such a
+// value becomes a space, one character for one, so the colour scanners read the value as CSS and
+// every offset is unchanged. Only a utility's value is spaced, told by where its "[" stands: right
+// after a "-" (bg-[…]), or at the start of a class token (after a space, a quote or a variant's
+// ":") when the group opens with a property and a colon ([color:…], [--brand:…]). A selector
+// ([data-target=#add_item]), a link ([#bad_idea](…)), an index (cache[to_rgb(1,2,3)]) and a
+// variant ([&_p]:) are none of these and stay as written, so their "#add" is still no hex. The
+// value runs to its own "]": brackets nest (theme(colors.red[500])), a quote is just a character
+// (url('a.png')), and whitespace ends every open group, since a class token holds none. One pass
+// with a stack of open brackets: linear, whatever the input.
+const ARBITRARY_PROPERTY = /^-{0,2}[a-zA-Z][\w-]*:/;
+function spaceArbitraryValues(s) {
+  const spans = []; // [index of "[", index of its "]"] of each value; one closed inside another comes first
+  const open = []; // { at, value } for each "[" not yet closed
+  let i = s.indexOf('[');
+  while (i !== -1 && i < s.length) {
+    const c = s.charCodeAt(i);
+    if (c === 91) { // [
+      const prev = s[i - 1];
+      open.push({ at: i, value: prev === '-' || ((prev === undefined || /[\s"'`:]/.test(prev)) && ARBITRARY_PROPERTY.test(s.slice(i + 1, i + 66))) });
+    } else if (c === 93) { // ]
+      const o = open.pop();
+      if (o?.value) spans.push([o.at, i]);
+    } else if (c === 32 || (c >= 9 && c <= 13)) open.length = 0;
+    i = open.length ? i + 1 : s.indexOf('[', i + 1); // with nothing open, nothing matters before the next "["
+  }
+  if (spans.length === 0) return s;
+  spans.sort((a, b) => a[0] - b[0]);
+  const parts = [];
+  let at = 0;
+  for (const [from, to] of spans) {
+    if (from < at) continue; // inside a value already spaced
+    parts.push(s.slice(at, from), s.slice(from, to).replace(/_/g, ' '));
+    at = to;
+  }
+  parts.push(s.slice(at));
+  return parts.join('');
+}
+
 // rgb()/rgba()/hsl()/hsla() colour literals: the same raw colour as a hex, in another notation.
 // [{ index, raw, hex }], hex as 6 digits (8 when alpha < 1) so the hex bands and the white/black
 // carve-out apply unchanged. Alpha 0 (a gradient fading out) is `transparent` and not counted. Only all-literal arguments count: a var() or calc() channel holds a
 // '(' that [^()]* cannot cross, so a colour composed from tokens never matches, and an argument
 // list that does not parse as a colour is not one. Linear: [^()]* stops at the next parenthesis.
-function scanColorFunctionHits(buf) {
+// `shown` is the same text before spaceArbitraryValues: a finding quotes the colour as written.
+function scanColorFunctionHits(buf, shown = buf) {
   const hits = [];
   const re = /\b(rgba?|hsla?)\(([^()]*)\)/gi;
   let m;
   while ((m = re.exec(buf))) {
     const hex = colorFunctionHex(m[1].toLowerCase(), m[2]);
-    if (hex) hits.push({ index: m.index, raw: m[0].replace(/\s+/g, ' '), hex });
+    if (hex) hits.push({ index: m.index, raw: shown.slice(m.index, m.index + m[0].length).replace(/\s+/g, ' '), hex });
   }
   return hits;
 }
@@ -787,7 +856,7 @@ function scanNamedColourHits(f) {
     styleBlocks(f.content, scripts);
     for (const b of scripts) inJs(stripJsComments(b.js), b.offset);
     for (const a of tagAttributeValues(f.content, COLOR_ATTRS, false)) {
-      if (a.name !== 'style' && a.name !== 'class' && NAMED_COLOURS.has(a.value.trim().toLowerCase())) hit(a.index, a.value.trim());
+      if (a.name !== 'style' && !CLASS_ATTRS.has(a.name) && NAMED_COLOURS.has(a.value.trim().toLowerCase())) hit(a.index, a.value.trim());
     }
   } else if (JSY_EXTS.has(f.ext)) {
     inJs(stripJsComments(f.content), 0);
@@ -801,7 +870,7 @@ function scanNamedColourHits(f) {
 // never matches. The arguments must read as a colour (three channels, optional `/ alpha`, and for
 // color() a colour space or profile name first), so a script's own `color(d)` or `lab(a, b)`
 // call is not one.
-function scanModernColourHits(buf) {
+function scanModernColourHits(buf, shown = buf) {
   const hits = [];
   const channel = /^(?:none|[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:%|deg|grad|rad|turn)?)$/;
   for (const m of buf.matchAll(/(?<![\w$.-])(oklch|oklab|lab|lch|hwb|color)\(([^()]*)\)/gi)) {
@@ -815,7 +884,7 @@ function scanModernColourHits(buf) {
       if (!channel.test(alpha)) continue;
       if (parseFloat(alpha) === 0) continue; // fully transparent, as in colorFunctionHex
     }
-    hits.push({ index: m.index, raw: m[0].replace(/\s+/g, ' ') });
+    hits.push({ index: m.index, raw: shown.slice(m.index, m.index + m[0].length).replace(/\s+/g, ' ') });
   }
   return hits;
 }
@@ -871,7 +940,10 @@ function tokensCssDescription(extraTokenCssPaths, rel) {
 // Colour presentation attributes: SVG paints and their siblings, HTML's legacy bgcolor, style, and
 // class (a Tailwind arbitrary value such as shadow-[0_1px_0_#FFF] is CSS; '#' never starts a
 // plain class name, so nothing else in a class list can match).
-const COLOR_ATTRS = new Set(['style', 'class', 'fill', 'stroke', 'stop-color', 'flood-color',
+// A page's class attribute and the bindings a framework writes it with (names in lower case, as
+// attributesOf returns them). Their value is a class list or an expression that holds one.
+const CLASS_ATTRS = new Set(['class', ':class', 'v-bind:class', 'x-bind:class', 'class:list', 'classname']);
+const COLOR_ATTRS = new Set(['style', ...CLASS_ATTRS, 'fill', 'stroke', 'stop-color', 'flood-color',
   'lighting-color', 'color', 'bgcolor']);
 
 // An html file's CSS contexts, laid into a blank copy of the file at their own offsets (same
@@ -898,22 +970,153 @@ function htmlColorContexts(content) {
   return parts.join('');
 }
 
+// One tag as openTagsOf cut it, read strictly: "<Name", then attributes, each after whitespace
+// (name, name="…", name='…', name={…} or a {…} spread, with nothing around the "="), then ">" or
+// "/>". Returns { name, selfClosing, copy }, or null when anything in it is not that: `a <b && c>`
+// and `Map<string, string>` are no tags. `copy` holds the [from, to) inside the tag of each value
+// of a text attribute (TEXT_ATTRS), of key or of data-testid that is one literal on one line and
+// is more than a bare hex.
+const COPY_LITERAL = /^\{\s*(?:"([^"\n\\]*)"|'([^'\n\\]*)'|`([^`\n\\$]*)`)\s*\}$/;
+const ONLY_HEX = /^\s*#[0-9a-fA-F]{3,8}\s*$/; // nothing but a colour: a value handed over, not copy
+function readJsxTag(tag) {
+  const name = /^<([a-zA-Z][\w:.-]*)/.exec(tag)[1];
+  const copy = [];
+  const isCopy = (attr) => TEXT_ATTRS.has(attr) || attr === 'key' || attr === 'data-testid';
+  const attrRe = /[a-zA-Z_$][\w$:.-]*/y;
+  let i = name.length + 1;
+  for (;;) {
+    let j = i;
+    while (j < tag.length && /\s/.test(tag[j])) j += 1;
+    if (tag[j] === '>') return j === tag.length - 1 ? { name, selfClosing: false, copy } : null;
+    if (tag[j] === '/') return tag[j + 1] === '>' && j === tag.length - 2 ? { name, selfClosing: true, copy } : null;
+    if (j === i) return null; // an attribute follows whitespace
+    if (tag[j] === '{') {
+      i = skipBraces(tag, j);
+      if (i === -1) return null;
+      continue;
+    }
+    attrRe.lastIndex = j;
+    const attr = attrRe.exec(tag)?.[0];
+    if (!attr) return null;
+    i = j + attr.length;
+    if (tag[i] !== '=') continue; // a bare attribute
+    const q = tag[i + 1];
+    let end;
+    if (q === '"' || q === "'") {
+      end = tag.indexOf(q, i + 2) + 1;
+      if (end === 0) return null;
+      const value = tag.slice(i + 2, end - 1);
+      if (isCopy(attr) && !value.includes('\n') && !ONLY_HEX.test(value)) copy.push([i + 2, end - 1]);
+    } else if (q === '{') {
+      end = skipBraces(tag, i + 1);
+      if (end === -1) return null;
+      const literal = isCopy(attr) && COPY_LITERAL.exec(tag.slice(i + 1, end));
+      if (literal && !ONLY_HEX.test(literal[1] ?? literal[2] ?? literal[3])) copy.push([i + 1, end]);
+    } else return null;
+    i = end;
+  }
+}
+
+// In script and JSX a "#" with hex digits is a finding wherever it stands, except in the two
+// places where its position in the syntax says it is copy and cannot be a style value. Nothing is
+// excused by how a name or a word looks: an identifier named `title` (a variable, a default, a
+// field, an enum member), a capitalised word before the hex, a path before it, a private name
+// (#add) and a string this reader cannot class all fire. A false alarm costs one look; a colour
+// that goes silent ships.
+//   quiet   the value of a text attribute, of key or of data-testid, written on a tag that reads
+//           as a tag from "<Name" to its ">" (readJsxTag), as one literal on one line: name="…",
+//           name='…', name={"…"}, name={'…'}, or name={`…`} with no ${…} in it
+//   quiet   the text that directly follows an element's opening tag, up to the next "<", ">", "{"
+//           or "}", and the text that directly precedes its closing tag, back to the last one.
+//           An element is an opening tag and the closing tag of the same name that pairs with
+//           it; a style or script element holds code and is left out. Tags pair wherever they
+//           are written, in two strings three lines apart too ("<li>" … "</li>"), so a span is
+//           text only if it holds none of the characters code is made of: a quote, a backtick,
+//           ";", "=", "(" (NOT_TEXT). An apostrophe in copy therefore fires
+//   counts  everything else, and in both places a value that is nothing but a hex (ONLY_HEX):
+//           <Chip>#d81b60</Chip> and title="#d81b60" hand a colour over
+// No state runs through the file: a quote, a backtick or a brace earlier in it changes nothing
+// further down, and what this reader gets wrong it gets wrong towards a finding. A "<Name" that
+// does not read as a tag (or is longer than TAG_SCAN_CAP) excuses nothing and takes its name out
+// of the element rule for the whole file. A type argument that does read as one
+// (useState<string>) has no closing tag, so it is no element. Cannot see as copy, so they fire:
+// text between two child elements, text between two {…} expressions, a string inside {…}, a text
+// attribute whose value is an expression.
+// Returns the excused spans as [from, to), in no order.
+const NOT_TEXT = /["'`;=(]/;
+const TAG_SCAN_CAP = 4000; // characters read from a "<Name" for its ">"
+function jsxCopySpans(buf) {
+  const spans = [];
+  const events = []; // the opening and closing tags, each { at, name, open, end }
+  const readAt = new Set(); // index of every "<Name" that read as a tag
+  for (const t of openTagsOf(buf, true, TAG_SCAN_CAP)) {
+    const tag = readJsxTag(t.tag);
+    if (!tag) continue;
+    readAt.add(t.index);
+    for (const [from, to] of tag.copy) spans.push([t.index + from, t.index + to]);
+    if (!tag.selfClosing) events.push({ at: t.index, name: tag.name, open: true, end: t.index + t.tag.length });
+  }
+  const untrusted = new Set();
+  for (const m of buf.matchAll(/<([a-zA-Z][\w:.-]*)/g)) if (!readAt.has(m.index)) untrusted.add(m[1]);
+  for (const m of buf.matchAll(/<\/([a-zA-Z][\w:.-]*)\s*>/g)) events.push({ at: m.index, name: m[1], open: false });
+  events.sort((a, b) => a.at - b.at);
+  const stack = [];
+  const openNow = new Map(); // name → how many of it are on the stack
+  const isText = (c) => c !== '<' && c !== '>' && c !== '{' && c !== '}';
+  const text = (from, to) => {
+    const span = buf.slice(from, to);
+    if (!NOT_TEXT.test(span) && !ONLY_HEX.test(span)) spans.push([from, to]);
+  };
+  for (const e of events) {
+    if (e.open) {
+      stack.push(e);
+      openNow.set(e.name, (openNow.get(e.name) ?? 0) + 1);
+      continue;
+    }
+    if (!openNow.get(e.name)) continue; // a closing tag with nothing to close
+    let o;
+    do {
+      o = stack.pop();
+      openNow.set(o.name, openNow.get(o.name) - 1);
+    } while (o.name !== e.name); // an opening tag left above its pair never closed: no element
+    if (untrusted.has(e.name) || /^(?:style|script)$/i.test(e.name)) continue;
+    let k = o.end;
+    while (k < buf.length && isText(buf[k])) k += 1;
+    text(o.end, k);
+    k = e.at;
+    while (k > 0 && isText(buf[k - 1])) k -= 1;
+    text(k, e.at);
+  }
+  return spans;
+}
+// index => true when the hex at that index of a script file sits in one of those spans.
+function jsHexIsCopy(buf) {
+  const spans = jsxCopySpans(buf);
+  if (spans.length === 0) return () => false;
+  const mask = new Uint8Array(buf.length);
+  for (const [from, to] of spans) mask.fill(1, from, to);
+  return (index) => mask[index] === 1;
+}
+
 function checkRawHex(lock, files, rel, tokensCssDesc) {
   const lockColors = collectLockColorHexes(lock);
   for (const f of files) {
     let buf;
     if (f.ext === '.css') buf = stripTokenScopes(stripCssComments(f.content));
     else if (f.ext === '.html') buf = htmlColorContexts(f.content);
-    else buf = stripJsComments(f.content); // .js/.jsx/.tsx
+    else buf = stripJsComments(f.content); // .js/.jsx/.tsx/.ts
+    const spaced = spaceArbitraryValues(buf);
+    const isCopy = JSY_EXTS.has(f.ext) ? jsHexIsCopy(buf) : () => false;
     const grouped = new Map(); // value → { count, firstIdx }
-    for (const h of scanHexHits(buf)) {
+    for (const h of scanHexHits(spaced)) {
+      if (isCopy(h.index)) continue;
       const g = grouped.get(h.value.toLowerCase()) || { count: 0, firstIdx: h.index, raw: h.value };
       g.count += 1;
       grouped.set(h.value.toLowerCase(), g);
     }
     // A functional literal groups by the colour it computes to (rgb(0,0,0) and rgb(0 0 0) are one
     // value), apart from hex groups so each finding names the notation the author wrote.
-    for (const h of scanColorFunctionHits(buf)) {
+    for (const h of scanColorFunctionHits(spaced, buf)) {
       const key = `fn:${h.hex}`;
       const g = grouped.get(key) || { count: 0, firstIdx: h.index, raw: h.hex, fn: h.raw };
       g.count += 1;
@@ -928,7 +1131,7 @@ function checkRawHex(lock, files, rel, tokensCssDesc) {
     }
     // A notation this file does not convert has no hex: no band, no carve-out, always an ERROR.
     const unconverted = new Map(); // raw → { count, firstIdx }
-    for (const h of scanModernColourHits(f.ext === '.css' || f.ext === '.html' ? blankAtRuleConditions(buf) : buf)) {
+    for (const h of scanModernColourHits(f.ext === '.css' || f.ext === '.html' ? blankAtRuleConditions(spaced) : spaced, buf)) {
       const g = unconverted.get(h.raw.toLowerCase()) || { count: 0, firstIdx: h.index, raw: h.raw };
       g.count += 1;
       unconverted.set(h.raw.toLowerCase(), g);
@@ -1881,24 +2084,29 @@ function skipBraces(s, i) {
 // whole with skipBraces, so `onClick={() => go()}` or `style={{ padding: 8 }}` before another
 // attribute does not end the tag at its '>' or '}' (a tag inside such an expression is not
 // visited). Text content and escaped samples (&lt;section …&gt;) are never tags, so nothing in
-// them reads as an attribute. A tag whose quote or brace never closes is not a tag.
-function openTagsOf(text, jsx) {
+// them reads as an attribute. A tag whose quote or brace never closes is not a tag. With `cap`,
+// a tag is looked for in that many characters from its "<" and no further: in script a "<name"
+// is as often a comparison as a tag, and one with no ">" after it must cost the cap, not the
+// rest of the file (MEASURED: 20,000 lines of `if (a <b && c) x();` took 22 s without it).
+function openTagsOf(text, jsx, cap = 0) {
   const out = [];
   const startRe = /<[a-zA-Z][\w:.-]*/g;
   let m;
   while ((m = startRe.exec(text))) {
-    let j = m.index + m[0].length;
+    const s = cap ? text.slice(m.index, m.index + cap) : text; // the offsets below are in s
+    const from = cap ? 0 : m.index;
+    let j = from + m[0].length;
     let end = -1;
-    while (j < text.length) {
-      const c = text[j];
+    while (j < s.length) {
+      const c = s[j];
       if (c === '"' || c === "'") {
-        const k = text.indexOf(c, j + 1);
+        const k = s.indexOf(c, j + 1);
         if (k === -1) break;
         j = k + 1;
         continue;
       }
       if (jsx && c === '{') {
-        const k = skipBraces(text, j);
+        const k = skipBraces(s, j);
         if (k === -1) break;
         j = k;
         continue;
@@ -1907,8 +2115,8 @@ function openTagsOf(text, jsx) {
       j += 1;
     }
     if (end === -1) continue;
-    out.push({ index: m.index, tag: text.slice(m.index, end) });
-    startRe.lastIndex = end;
+    out.push({ index: m.index, tag: s.slice(from, end) });
+    startRe.lastIndex = m.index + end - from;
   }
   return out;
 }
@@ -2693,7 +2901,10 @@ function checkExportArtifacts(files, rel) {
 //                  accepts either, since a framework's hover variant compiles to the first)
 //   100vh          height / min-height / max-height of 100vh with no dvh or svh line for the same
 //                  selector and property. A 100vh fallback above a dvh line, or overridden under
-//                  @supports, is the supported pattern and passes.
+//                  @supports, is the supported pattern and passes. The same height set by a
+//                  utility class (h-screen, min-h-screen, max-h-[100vh], behind any variant) with
+//                  no dvh or svh class for the same property on the element is the same fault; a
+//                  class the page's own CSS defines is read as that rule, once.
 //   press feedback tappable controls (button, role="button", onclick, input type button/submit/
 //                  reset) with no :active rule in the CSS and no pointerdown, touchstart or
 //                  mousedown in the scripts: every press is answered on release, or not at all
@@ -2715,8 +2926,9 @@ function checkExportArtifacts(files, rel) {
 // Cannot see: whether an element with touch-action: none is small enough to scroll past, whether
 // a 100dvh block is an app shell or a hero (a hero wants svh), scripts loaded by src, a theme
 // switched by class, elements a script builds, and anything only hardware shows. A size read
-// through var(), inherit, rem or em is not judged. So a clean run means "no known tell in the
-// source", never "feels native": that is still confirmed on a phone.
+// through var(), inherit, rem or em is not judged, and a 100vh written as an arbitrary-property
+// class ([height:100vh]) is not read. So a clean run means "no known tell in the source", never
+// "feels native": that is still confirmed on a phone.
 const PHONE_ROOT_SELECTOR = /^(?:html|body|\*|:root)$/i;
 const PHONE_HOVER_MEDIA = /@media[^{]*\(\s*(?:any-)?hover\s*:\s*hover\s*\)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/gi;
 const PHONE_HEIGHT_PROPS = new Set(['height', 'min-height', 'max-height']);
@@ -2782,6 +2994,35 @@ function checkPhoneRunnable(htmlFiles, cssFiles, rel) {
       const { r, d } = fullVh[0];
       err(`${fullVh.length} height(s) of 100vh with no dvh or svh line for the same selector (first: "${r.selector} { ${d.prop}: ${d.value} }") — 100vh is the viewport with the browser bars hidden, so on load the block overflows by the height of the URL bar`,
         lineRule(r), `keep the 100vh line as a fallback and add ${d.prop}: 100dvh under it (100svh for a hero or first screen)`);
+    }
+    // The same height set by a utility class (h-screen, min-h-[100vh], behind any variant): a
+    // framework that builds its CSS at run time leaves no rule in the page for the check above.
+    // A class the page's own CSS defines is a rule, and was judged there.
+    const heightClasses = (t) => [...t.el.classes].flatMap((name) => {
+      const m = /^(h|min-h|max-h)-(screen|[ds]vh|\[.*\])$/.exec(spaceArbitraryValues(name).replace(/^(?:(?:[^:[\]]|\[[^\]]*\])*:)*/, '').replace(/^!|!$/g, ''));
+      return m ? [{ name, prop: m[1], dynamic: /^[ds]vh$|\d[ds]vh\b/i.test(m[2]), full: m[2] === 'screen' || /(?<![\w.])100vh\b/i.test(m[2]) }] : [];
+    });
+    // Asked once per class name (the name holds its property), whatever the number of elements
+    // that carry it. A rule that names the class and sets another property leaves the
+    // framework's height in place.
+    const owned = new Map();
+    const ownClass = ({ name, prop }) => {
+      if (!owned.has(name)) {
+        const selector = new RegExp(`\\.${escapeRe(name)}(?![\\w-])`);
+        const height = prop.replace(/h$/, 'height');
+        owned.set(name, rules.some((r) => r.decls.some((d) => d.prop === height) && selector.test(r.selector.replace(/\\/g, ''))));
+      }
+      return owned.get(name);
+    };
+    const fullVhClasses = tags.flatMap((t) => {
+      const sized = heightClasses(t);
+      return sized.filter((c) => c.full && !sized.some((o) => o.dynamic && o.prop === c.prop) && !ownClass(c)).map((c) => ({ t, c }));
+    });
+    if (fullVhClasses.length) {
+      const { t, c } = fullVhClasses[0];
+      const inUnit = (unit) => c.name.replace(/screen(?=!?$)/, '[100vh]').replace(/100vh/gi, `100${unit}`);
+      err(`${fullVhClasses.length} class(es) that set a height of 100vh with no dvh or svh class for the same property on the same element (first: "${c.name}" on <${t.el.tag}>) — 100vh is the viewport with the browser bars hidden, so on load the block overflows by the height of the URL bar`,
+        lineHtml(t.index), `replace it with ${inUnit('dvh')} (${inUnit('svh')} for a hero or first screen)`);
     }
 
     const tappable = tags.filter((t) => t.el.tag === 'button' || attr(t, 'role') === 'button' || t.attrs.has('onclick')
@@ -3208,7 +3449,7 @@ function checkFigIdCoverage(lock, lockDir, lockLabel, rel) {
 // a value built from a template literal, concatenation, a join, or an attribute set through
 // setAttribute/setProperty/Object.assign has no literal text to match. Flagging the construct
 // itself makes that blind spot explicit instead of letting a runtime-built value read as
-// silently clean. Scans .js/.jsx/.tsx AND inline <script> bodies in .html — the golden fixture
+// silently clean. Scans .js/.jsx/.tsx/.ts AND inline <script> bodies in .html — the golden fixture
 // itself ships one, and a construct that only escapes detection inside <script> would defeat
 // the whole point of this section.
 //
@@ -3222,6 +3463,27 @@ function checkFigIdCoverage(lock, lockDir, lockLabel, rel) {
 // setAttribute, and building a string via `+=` before assigning it, are both still caught here
 // — the helper call and the final assignment are ordinary sink matches — so neither is listed
 // as a blind spot.)
+// The same rule one level up: a whole file no section reads. One SKIP row names every such type
+// with its count and its first file, so a tree whose colours live in a .scss or a .vue file does
+// not read as clean because nothing was said about it. The row is bounded: UNREAD_TYPES_SHOWN
+// types by name, the rest as one count. A file the provenance receipt holds by hash is named like
+// any other: the hash says the file has not changed, not that anything read it.
+function checkUnreadSources(unread, rel) {
+  if (unread.length === 0) return;
+  const byType = new Map(); // type → { count, first }
+  for (const abs of [...unread].sort()) {
+    const ext = extname(abs).toLowerCase() || '(no extension)';
+    if (!byType.has(ext)) byType.set(ext, { count: 0, first: rel(abs) });
+    byType.get(ext).count += 1;
+  }
+  const types = [...byType];
+  const shown = types.slice(0, UNREAD_TYPES_SHOWN).map(([ext, t]) => `${ext} (${t.count}, first: ${t.first})`);
+  const rest = types.slice(UNREAD_TYPES_SHOWN);
+  if (rest.length) shown.push(`and ${rest.length} more type(s) (${rest.reduce((n, [, t]) => n + t.count, 0)} file(s))`);
+  add('SKIP', 'unreadable-values', '(src)',
+    `${unread.length} file(s) under --src were not read: ${shown.join(', ')} — no section reads these file types, so they are unchecked, not clean`);
+}
+
 function checkUnreadableValues(files, rel) {
   // string concatenation (+) and array .join(...) are, unlike every other construct below,
   // context-free JS patterns with no attribute-adjacent anchor of their own — a bare regex
@@ -3396,7 +3658,9 @@ function usage() {
     'Usage: node scripts/adherence-lint.mjs --lock <path/to/design-lock.json> [--src <dir>] [--json]',
     '       node scripts/adherence-lint.mjs --list-sections [--json]',
     '       node scripts/adherence-lint.mjs --self-test',
-    '  --src defaults to the lock file\'s directory. Scans .html/.css/.jsx/.tsx/.js.',
+    '  --src defaults to the lock file\'s directory. Scans .html/.css/.jsx/.tsx/.js/.ts, in any case;',
+    '  any other file under it is not read and one SKIP row names its type, unless it is an image,',
+    '  a font, a data file, a document, a module script (.mjs/.cjs/.mts/.cts) or a generated bundle.',
     '  --json           stdout is NDJSON only: one {"type":"finding"} line per finding, then one',
     '                   {"type":"summary"} line. Same findings, counts and exit code as the human report.',
     '  --list-sections  print the section registry (name, group, levels each can emit, read from',
@@ -3803,7 +4067,8 @@ function main() {
     return r && !r.startsWith('..') ? r : abs;
   };
 
-  const files = walkSourceFiles(srcDir);
+  const unread = [];
+  const files = walkSourceFiles(srcDir, unread);
   const htmlFiles = files
     .filter((f) => f.ext === '.html')
     .map((f) => ({ ...f, vis: visibleHtmlText(f.content) }));
@@ -3853,6 +4118,7 @@ function main() {
   checkImageryProvenance(lock, files, rel, isDerivedAsset);
   checkFigIdCoverage(lock, lockDir, lockLabel, rel);
   checkUnreadableValues(files, rel);
+  checkUnreadSources(unread, rel);
 
   // ---- report
   if (!args.json) { // under --json, stdout carries NDJSON only — no header

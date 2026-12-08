@@ -6,6 +6,64 @@ lock-impacting changes are classified per CONTRACT.md §Change classes.
 ## Unreleased
 
 ### Fixed
+- **Four holes in what `adherence-lint.mjs` reads from source**: false alarms on copy in a script
+  file, a colour a utility class hides, a file skipped without a word, and a phone height set by a
+  class. One rule runs through all four: a false alarm costs a person one look and a colour that
+  goes silent ships, so the lint is quiet only where the syntax proves there is nothing to judge.
+  **A hex in a script file is quiet in two positions, and fires everywhere else.** In `.js`,
+  `.jsx`, `.tsx` and `.ts` every hex-looking string was a raw colour: `aria-label="Issue #feed12"`,
+  the text `Ticket #1234` between tags, a `key`, a test id. A hex is now copy in the value of a
+  text attribute, of `key` or of `data-testid`, written as one literal on one line on a tag; and
+  in the text right after an element's opening tag or right before its closing tag. Text holds
+  no quote, backtick, `;`, `=` or `(`: a span with one of them is code, so two tags written in
+  strings excuse nothing between them, and copy with an apostrophe in it fires. A value that is
+  nothing but a hex (`<Chip>#d81b60</Chip>`, `title="#d81b60"`) is a colour handed over and
+  fires. Nothing else is excused: a variable, a default, a field or an object key named `title`, a word before the
+  hex, a fragment after a path, a selector string and a private name (`#add`) fire, and no quote
+  or backtick earlier in the file changes how a later line is read. `.html` and `.css` are read
+  as before.
+  **An underscore inside a utility's arbitrary value is a space.** `text-[hsl(0_100%_50%)]`,
+  `ring-[rgb(1_2_3)]` and `border-[oklch(0.7_0.2_30)]`, with or without an alpha part, and a hex
+  or a function beside an underscore in a list (`shadow-[0_1px_#0a0b0d_inset]`) are the raw
+  colours they paint, in a class attribute, in a page's class bindings and in script. A value is
+  a bracket group right after a `-`, or one at the start of a class token that opens with a
+  property; a selector, a link and an index stay as written. The finding quotes the value as it
+  is written. Not read, as in CSS: `color-mix()` of keywords, and a function with `var()` or a
+  script expression among its parts.
+  **`.ts` is read, and what is not read is said.** A `theme.ts` of raw hex was never opened; it is
+  now read by the script rules. Extensions are matched without regard to case. Every other file
+  under `--src` is named in one SKIP row of `unreadable-values`, each type with its count and
+  first file, twelve types by name and the rest counted, so unchecked no longer reads as clean
+  and a type the lint has never heard of is not silent. The closed list of silence: images
+  (`.svg` among them), fonts, data files and documents, module scripts (a tree's tooling) and
+  generated bundles. A file the provenance receipt holds by hash is named like any other.
+  **The `phone-runnable` 100vh rule reads utility classes.** On a declared page, `h-screen`,
+  `min-h-screen`, `max-h-screen` and an arbitrary value that holds `100vh` (also behind a type
+  hint, a variant or an important mark), with no `dvh` or `svh` class for the same property on
+  the element, is the same error as the CSS line. A class the page's own CSS gives that height
+  property is judged as that rule, once; a rule that names the class and sets something else
+  excuses nothing.
+  **Changes a verdict:** a tree whose only raw colours were written with underscores or lived in
+  a `.ts` file, and a declared phone page sized with `h-screen`, now fail where they passed. A
+  tree that failed only on copy in one of the two quiet positions now passes.
+  `release-check.mjs` admits `.tsx` and `.ts` under `fixtures/lint/` only (the new fixtures are
+  those file types); anywhere else they are refused as before.
+  **Proof:** five suites under `fixtures/lint/` (21, 39, 19 and 3 cases, and 12 more in the
+  phone-runnable one), three of them with a timed case; planted breaks 26 of 26, 42 of 42, 34 of
+  34, 32 of 32 and 8 of 8, among them one each that puts back a name, a word, a stray backtick,
+  a pair of tags in strings and a bare hex hiding a colour, and a tag scan that runs to the end
+  of the file; eleven more negative fixtures (45), the first in `.tsx` and `.ts`. On a corpus
+  of 138 real colours in script, 129 fired before and 136 fire now, none lost (the two that stay
+  silent are in a comment and in a file type that is now named); of 76 strings that are not
+  colours, 57 fired before and 48 fire now. A file of 30,000 lines that each open a tag and
+  never close it is read in half a second.
+  **On real work (read-only):** 62 trees, 839 files read, 716 of them pages. 53 new raw-colour
+  findings, all in one tree: 97 colour functions behind an underscore on 24 pages that no
+  scanner saw, each a real raw colour. No finding gone, no false positive, no verdict changed
+  (that tree already failed). 4 trees get the unread-file row, for five types that are not
+  screen source (a design tool's file, an archive, a script in another language, a log, a
+  backup copy). None of the trees holds a `.ts`, `.tsx` or `.jsx` file and none declares a
+  phone-runnable page: those three rules stand on their fixtures and have not met real work.
 - **The known gap of the vendored UI runtime is pinned in both module orders** (a test that
   failed once on a Linux runner and passed on re-run). A `ui-*` control inside `ui-field` takes
   the field's label only when the control's module was loaded before the field's, and the

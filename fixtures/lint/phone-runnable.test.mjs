@@ -116,6 +116,100 @@ test('100vh: another property, or a dvh on another selector, does not excuse it'
   oneError(lint(phone({ css: CSS + '.app { height: 100vh; max-height: 100dvh; } .other { height: 100dvh; }' })), /\.app/);
 });
 
+// ---------------------------------------------------------------- 100vh, set by a utility class
+// The same height written as a class a utility framework turns into CSS at run time: no rule in
+// the page says 100vh, so the rule above has nothing to read.
+const classed = (classes, more = {}) => phone({ body: BODY.replace('<main>', `<main class="${classes}">`), ...more });
+const vhClass = (name, n = 1) => new RegExp(`^${n} class\\(es\\) that set a height of 100vh with no dvh or svh class for the same property on the same element \\(first: "${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" on <main>\\)`);
+
+test('100vh class: h-screen, min-h-screen and max-h-screen are each an error, on the line of the element', () => {
+  for (const name of ['h-screen', 'min-h-screen', 'max-h-screen']) {
+    const f = lint(classed(`p-4 ${name} flex`));
+    oneError(f, vhClass(name));
+    assert.equal(f[0].line, 15);
+    assert.match(f[0].detail, /100vh is the viewport with the browser bars hidden/);
+  }
+});
+
+test('100vh class: an arbitrary value that holds 100vh is the same height', () => {
+  for (const name of ['h-[100vh]', 'min-h-[calc(100vh-62px)]', 'max-h-[calc(100vh_-_4rem)]', 'h-[100VH]']) {
+    oneError(lint(classed(name)), vhClass(name));
+  }
+});
+
+test('100vh class: a colon inside the value is not the end of a variant', () => {
+  for (const name of ['h-[length:100vh]', 'md:min-h-[length:100vh]']) {
+    oneError(lint(classed(name)), vhClass(name));
+  }
+});
+
+test('100vh class: a variant in front, or an important mark, does not hide it', () => {
+  for (const name of ['md:h-screen', '!h-screen', 'h-screen!', 'lg:hover:!min-h-[100vh]', 'supports-[display:grid]:h-screen', '[&>*]:max-h-screen']) {
+    oneError(lint(classed(name)), vhClass(name));
+  }
+});
+
+test('100vh class: every element counts, the first is named', () => {
+  const f = lint(phone({ body: BODY.replace('<main>', '<main class="min-h-screen">').replace('<h1>', '<h1 class="h-[100vh]">') }));
+  oneError(f, vhClass('min-h-screen', 2));
+});
+
+test('100vh class: the finding says what to write instead', () => {
+  assert.match(lint(classed('h-screen'))[0].suggestion, /^replace it with h-\[100dvh\] \(h-\[100svh\] for a hero or first screen\)/);
+  assert.match(lint(classed('md:min-h-[calc(100vh_-_4rem)]'))[0].suggestion, /^replace it with md:min-h-\[calc\(100dvh_-_4rem\)\] /);
+});
+
+test('100vh class: beside a dvh or svh class for the same property it is a fallback, and fine', () => {
+  for (const classes of ['min-h-screen min-h-[100dvh]', 'h-screen supports-[height:100dvh]:h-dvh', 'h-[100vh] h-svh', 'max-h-screen md:max-h-[calc(100svh-2rem)]']) {
+    assert.deepEqual(lint(classed(classes)), [], classes);
+  }
+});
+
+test('100vh class: a dvh class for another property, or on another element, does not excuse it', () => {
+  oneError(lint(classed('h-screen min-h-dvh')), vhClass('h-screen'));
+  oneError(lint(classed('h-screen md:h-[50vh]')), vhClass('h-screen')); // another height, not a dynamic one
+  oneError(lint(phone({ body: BODY.replace('<main>', '<main class="h-screen">').replace('<h1>', '<h1 class="h-dvh">') })), vhClass('h-screen'));
+});
+
+test('100vh class: other heights, other properties and words in copy are quiet', () => {
+  // One at a time: a dvh class in the same list would excuse a neighbour and hide a wrong match.
+  for (const name of ['h-full', 'h-dvh', 'min-h-[100dvh]', 'max-h-[50vh]', 'h-[1100vh]', 'h-[0.100vh]', 'w-screen', 'max-w-screen-lg', 'h-screen-safe', 'leading-[100vh]', 'h-px']) {
+    assert.deepEqual(lint(classed(name)), [], name);
+  }
+  assert.deepEqual(lint(phone({ body: BODY.replace('<h1>', '<h1 data-note="h-screen" title="min-h-screen">').replace('Your accounts', 'Use h-screen with care') })), []);
+});
+
+test('100vh class: a class the page defines in its own CSS is judged by that rule, once', () => {
+  // Defined with the dvh line under the fallback: the supported pattern, no finding at all.
+  assert.deepEqual(lint(classed('h-screen', { css: CSS + '.h-screen { height: 100vh; height: 100dvh; }' })), []);
+  assert.deepEqual(lint(classed('md:min-h-[100vh]', { css: CSS + '@media (min-width: 768px) { .md\\:min-h-\\[100vh\\] { min-height: 100vh; min-height: 100dvh; } }' })), []);
+  // Defined without it: one finding, the CSS one, not a second for the class.
+  oneError(lint(classed('h-screen', { css: CSS + '.h-screen { height: 100vh; }' })), /^1 height\(s\) of 100vh/);
+  // A rule for a longer class name does not define this one.
+  oneError(lint(classed('h-screen', { css: CSS + '.h-screen-safe { height: 100dvh; }' })), vhClass('h-screen'));
+  // A rule that names the class and sets no height leaves the framework's 100vh in place.
+  oneError(lint(classed('h-screen', { css: CSS + '.h-screen { outline: 0; }' })), vhClass('h-screen'));
+  oneError(lint(classed('h-screen', { css: CSS + '.h-screen { min-height: 100dvh; }' })), vhClass('h-screen'));
+});
+
+// Whether the page defines a class is asked once per class name, not once per element, and a rule
+// is matched against the class only if it sets that height. MEASURED on 8,000 elements that carry
+// h-screen and 16,000 rules: 0.3 s; 27.6 s when every element asked every rule. The case is five
+// times that many elements, against rules that all set a height, so that asking once per element
+// alone is seen too (about 30 s here; under 1 s asked once).
+test('100vh class: many elements with the class and many rules are read in time', () => {
+  const body = Array.from({ length: 40_000 }, () => '<div class="h-screen">x</div>').join('\n');
+  const css = CSS + Array.from({ length: 16_000 }, (_, i) => `.r${i}{height:1px}`).join('');
+  const started = Date.now();
+  const f = lint(phone({ body: BODY + body, css }));
+  assert.ok(Date.now() - started < 10_000, `lint took ${Date.now() - started} ms`);
+  oneError(f, /^40000 class\(es\) that set a height of 100vh/);
+});
+
+test('100vh class: an undeclared page is not judged', () => {
+  assert.deepEqual(lint(classed('h-screen', { html: '<html lang="en">' })), []);
+});
+
 // ---------------------------------------------------------------- press feedback
 test('press feedback: tappable controls with no :active rule and no pointerdown listener is an error', () => {
   oneError(lint(phone({ css: CSS.replace('.btn:active { transform: scale(0.97); }', '') })), /1 tappable control.*no :active rule/);

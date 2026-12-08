@@ -94,8 +94,8 @@ export default {
     },
     {
       "name": "conditions not blanked for functions",
-      "find": "scanModernColourHits(f.ext === '.css' || f.ext === '.html' ? blankAtRuleConditions(buf) : buf)",
-      "replace": "scanModernColourHits(buf)"
+      "find": "scanModernColourHits(f.ext === '.css' || f.ext === '.html' ? blankAtRuleConditions(spaced) : spaced, buf)",
+      "replace": "scanModernColourHits(spaced, buf)"
     },
     {
       "name": "keyword case not folded",
@@ -119,12 +119,12 @@ export default {
     },
     {
       "name": "paint attributes not read",
-      "find": "if (a.name !== 'style' && a.name !== 'class' && NAMED_COLOURS.has(a.value.trim().toLowerCase())) hit(a.index, a.value.trim());",
+      "find": "if (a.name !== 'style' && !CLASS_ATTRS.has(a.name) && NAMED_COLOURS.has(a.value.trim().toLowerCase())) hit(a.index, a.value.trim());",
       "replace": ""
     },
     {
       "name": "class attribute read as a paint",
-      "find": "a.name !== 'style' && a.name !== 'class' && NAMED_COLOURS",
+      "find": "a.name !== 'style' && !CLASS_ATTRS.has(a.name) && NAMED_COLOURS",
       "replace": "a.name !== 'style' && NAMED_COLOURS"
     },
     {
@@ -199,8 +199,8 @@ export default {
     },
     {
       "name": "modern whitespace not normalised",
-      "find": "hits.push({ index: m.index, raw: m[0].replace(/\\s+/g, ' ') });",
-      "replace": "hits.push({ index: m.index, raw: m[0] });"
+      "find": "hits.push({ index: m.index, raw: shown.slice(m.index, m.index + m[0].length).replace(/\\s+/g, ' ') });",
+      "replace": "hits.push({ index: m.index, raw: shown.slice(m.index, m.index + m[0].length) });"
     }
   ]
 };

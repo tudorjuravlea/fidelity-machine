@@ -274,6 +274,10 @@ section('2. Clean tree (default-deny allowlist + negative content assertions)');
   // scripts stay .mjs). Admitted PATH-SCOPED, not as a global suffix: the motion kit and its skeletons
   // under runtime/, and the motion fixtures' pieces under fixtures/motion/.
   const SHIP_JS_PREFIXES = ['runtime/', 'fixtures/motion/'];
+  // The lint's negative fixtures plant a fault in the file type the lint reads: a .tsx component,
+  // a .ts theme. Text, read by every leak sweep above, and admitted the same way: under that
+  // folder only.
+  const SHIP_LINT_FIXTURE_SUFFIXES = new Set(['.tsx', '.ts']);
   const SHIP_BASENAMES = new Set(['LICENSE', 'NOTICE', '.gitignore', '.npmignore']);
   // Reviewed binary carve-outs: the golden fixture's reference screenshots, and the README
   // demo GIF(s) under docs/ — each only when the magic bytes match and the size is sane.
@@ -344,6 +348,7 @@ section('2. Clean tree (default-deny allowlist + negative content assertions)');
     }
     if (ext ? SHIP_SUFFIXES.has(ext) : SHIP_BASENAMES.has(path.basename(rel))) continue;
     if (ext === '.js' && SHIP_JS_PREFIXES.some((pre) => rel.startsWith(pre))) continue;
+    if (SHIP_LINT_FIXTURE_SUFFIXES.has(ext) && rel.startsWith('fixtures/lint/')) continue;
     denied.push(rel);
   }
   if (denied.length) {
