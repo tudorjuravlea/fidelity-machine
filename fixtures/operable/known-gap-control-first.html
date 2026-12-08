@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>operable fixture: a known gap of the vendored version, the group's module first</title>
+<style>
+  :root { --accent: #0f5132; --surface: #fff; --line: #c9c6bd; --text: #1c1b18; --radius: 8px; }
+  body { margin: 24px; font: 14px/20px Arial, sans-serif; color: var(--text); background: #f7f6f3; }
+  :focus-visible { outline: 2px solid #1a56db; outline-offset: 2px; }
+  .choices { display: flex; gap: 16px; margin-top: 8px; }
+  .choices label { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { display: inline-block; position: relative; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); }
+  .dot[data-checked] { border-color: var(--accent); }
+  .dot ui-radio-indicator { display: block; position: absolute; inset: 3px; border-radius: 50%; background: var(--accent); }
+  .dot ui-radio-indicator[hidden] { display: none; }
+</style>
+</head>
+<body>
+<ui-field>
+<ui-field-label>Statement format</ui-field-label>
+<ui-radio-group class="choices" default-value="pdf">
+  <label><ui-radio class="dot" value="pdf"><ui-radio-indicator></ui-radio-indicator></ui-radio> PDF</label>
+  <label><ui-radio class="dot" value="csv"><ui-radio-indicator></ui-radio-indicator></ui-radio> CSV</label>
+</ui-radio-group>
+</ui-field>
+
+<!-- The runtime's loader (web.js) imports each component's module on its own, so which one
+     arrives first is a race, and the field only names a control that was already upgraded when
+     the field looked. This page writes the order down: the group's module, then the field's. -->
+<script type="module">
+  await import('../../runtime/ui-sdk/web/radio.js');
+  await import('../../runtime/ui-sdk/web/field.js');
+  await document.fonts.ready;
+  requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.setAttribute('data-render-ready', '')));
+</script>
+</body>
+</html>

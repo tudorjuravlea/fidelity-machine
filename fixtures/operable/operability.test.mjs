@@ -194,21 +194,32 @@ test('an unnamed tab list is reported once: by the pattern checker when it runs,
   assert.deepEqual(still.findings.map((f) => f.rule), ['unnamed-group']);
 });
 
-test('known gap of the vendored version: a radio group inside ui-field is left without a name, and the audit catches it', async () => {
-  // The upstream docs show this markup. In the web build the field's label does not reach the
-  // group, and the upstream checker does not notice: it computes names its own way, while this
-  // rule reads the browser's accessibility tree. When this test fails after `ui-sdk.mjs update`,
-  // the gap is closed: delete it and the paragraph in references/behavior-kit.md.
-  const r = await audit('known-gap-field-radio-group.html', { patterns: true, prepare: async () => {
-    await Promise.all(['ui-field', 'ui-radio-group', 'ui-radio'].map((tag) => customElements.whenDefined(tag)));
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-  } });
+// The upstream docs show a radio group inside ui-field. In the web build the field looks for its
+// control once, just after it connects, and never notices a control that is upgraded later. The
+// runtime's loader imports each component's module on its own, so on a real page the order is a
+// race: this assertion failed once on a Linux runner, where the group's module won it. Each page
+// below writes one order down. When either test fails after `ui-sdk.mjs update`, the gap has
+// changed: read both, then rewrite or delete them and the paragraph in references/behavior-kit.md.
+const fieldAndGroup = { patterns: true, prepare: async () => {
+  await Promise.all(['ui-field', 'ui-radio-group', 'ui-radio'].map((tag) => customElements.whenDefined(tag)));
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+} };
+// The message carries what the audit saw, not only what it found: `[]` alone could not say whether
+// the group was there to judge.
+const seen = (r) => JSON.stringify({ findings: lines(r), checked: r.checked, deferred: r.deferred, manual: r.manual });
+
+test('known gap of the vendored version: the field\'s module first leaves a radio group inside ui-field without a name, and the audit catches it', async () => {
+  const r = await audit('known-gap-field-first.html', fieldAndGroup);
   const hits = of(r, 'unnamed-group');
-  // The message carries what the audit saw, not only what it found: this assertion failed once on a
-  // Linux runner with no finding at all, and `[]` could not say whether the group was there to judge.
-  assert.equal(hits.length, 1, JSON.stringify({ findings: lines(r), checked: r.checked, deferred: r.deferred, manual: r.manual }));
+  assert.equal(hits.length, 1, seen(r));
   assert.match(hits[0].element, /^ui-radio-group/);
   assert.deepEqual(of(r, 'pattern-radio-group'), [], 'the upstream checker passes the same group');
+});
+
+test('known gap of the vendored version: the group\'s module first and the field names it, so the same markup is quiet', async () => {
+  const r = await audit('known-gap-control-first.html', fieldAndGroup);
+  assert.deepEqual(of(r, 'unnamed-group'), [], seen(r));
+  assert.equal(r.checked.groups, 1, 'the group was there to judge');
 });
 
 test('behaviour kit: the vendored runtime around our own markup passes every rule, the pattern pass included', async () => {

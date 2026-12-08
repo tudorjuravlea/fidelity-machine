@@ -92,11 +92,15 @@ Every control needs an accessible name, and a group needs one too. Visible text 
 `aria-labelledby` pointing at visible text, then `aria-label`. In a row of repeated controls give
 each a name of its own ("Actions for the March invoice"), not the same word eight times.
 
-Known gap in the vendored version (0.1.0-beta.10): a radio group inside `ui-field` is not named by
-the field's label in the web components build, although the upstream docs show that markup, and
-the upstream checker does not notice. Name the group itself with `aria-labelledby`. The audit's
-`unnamed-group` rule catches it, and a test in `fixtures/operable/` fails on the day an update
-closes the gap: delete this paragraph then.
+Known gap in the vendored version (0.1.0-beta.10): a `ui-*` control inside `ui-field` takes the
+field's label only when the control's module was loaded before the field's. The field looks for
+its control once, just after it connects, and the loader imports each component's module on its
+own, so the order is a race: the same page can come out named on one load and unnamed on the next
+(measured on a radio group and on a switch; a native `input` is named either way). The upstream
+docs show the markup, and the upstream checker does not notice. Name the control itself with
+`aria-labelledby`: that name holds in both orders. The audit's `unnamed-group` rule catches the
+unnamed radio group, and two tests in `fixtures/operable/` pin one order each: they fail on the
+day an update changes the gap. Rewrite or delete this paragraph then.
 
 ## Readiness
 

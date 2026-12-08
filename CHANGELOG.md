@@ -5,6 +5,17 @@ lock-impacting changes are classified per CONTRACT.md §Change classes.
 
 ## Unreleased
 
+### Fixed
+- **The known gap of the vendored UI runtime is pinned in both module orders** (a test that
+  failed once on a Linux runner and passed on re-run). A `ui-*` control inside `ui-field` takes
+  the field's label only when the control's module was loaded before the field's, and the
+  runtime's loader leaves that order to a race, so the one fixture page came out unnamed on
+  almost every load and named on the rest. Two pages now write one order down each, with a
+  test for each and a planted break that turns the order round (1 of 1 caught).
+  `references/behavior-kit.md` says the gap is order-dependent, covers any `ui-*` control and
+  not only a radio group, and that a control named with `aria-labelledby` is named in both
+  orders. No script changes.
+
 ### Added
 - **Three tests no longer assume this tree's own fixtures** (found by carrying the engine into a
   tree that vendors it). The no-browser harness drives any script that loads the browser package
