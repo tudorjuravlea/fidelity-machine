@@ -83,7 +83,7 @@ One honest acknowledgment: the idea has been attempted before. A small project c
 
 ## How it works
 
-1. **Capture:** an AI agent reads your design system (from Figma via MCP, or from reference images) and compiles it into `design-lock.json`: colors per theme, the complete spacing scale, type roles, radii, elevation, mandated copy, banned jargon, brand signatures, hard don'ts. The lock is the mold. It is frozen: derived files are hash-chained to it, and hand-editing them fails the gate.
+1. **Capture:** an AI agent reads your design system (from Figma via MCP, from the tokens a codebase declares, or from reference images) and compiles it into `design-lock.json`: colors per theme, the complete spacing scale, type roles, radii, elevation, mandated copy, banned jargon, brand signatures, hard don'ts. The lock is the mold. It is frozen: derived files are hash-chained to it, and hand-editing them fails the gate.
 2. **Generate:** the agent produces screens *from the lock only*. Raw hex outside the token sheet fails. An off-scale spacing value fails. A font substitute fails. Lorem ipsum fails.
 3. **Verify:** the pipeline runs, in fixed order: content and compliance lint, then structured self-critique (including the brand-transplant test), then the geometry gate, then a layout self-consistency gate that needs no reference (a control's content overrunning its box, a container's last child inside its own padding, words against an edge; it answers pass, fail or inconclusive), then the pixel diff against the reference with per-region ceilings, then a colour census that catches uniform colour drift the pixel diff's own cutoff cannot see. Thresholds are law: a stubborn screen gets diagnosed, never a loosened gate.
    A screen that is meant to be operated declares `"operable": true` in the lock, and the pipeline then also runs `operability-audit.mjs` on it, which checks what no reference can show: every control has a name, every id reference lands, nothing answers a click that the keyboard cannot reach, and something is painted when a control has focus. It reads no tokens, so it holds for any design system. It then drives the keys of every tab list, menu, dialog and switch on the page through a borrowed pattern checker. To make a screen pass rather than only look right, `runtime/ui-sdk/` vendors a headless behaviour runtime (UI SDK, Apache-2.0) whose elements wrap the design system's own markup: the behaviour is theirs, every pixel stays the lock's (`references/behavior-kit.md`).
@@ -164,7 +164,7 @@ This makes a new folder for your brand, with a skill file for the AI agent. Your
 
 Open the new skill in your AI agent. Ask the agent to run the capture flow. The flow is in `references/spec-capture.md`. The agent reads your design system and writes the lock file.
 
-**Note:** Give the agent access to your Figma file, or give it reference images. The agent cannot capture a design system from memory. The machine blocks generation when there is no lock.
+**Note:** Give the agent access to your Figma file, or point it at the codebase that declares your tokens, or give it reference images. The agent cannot capture a design system from memory. The machine blocks generation when there is no lock.
 
 ### Step 7: Calibrate your computer
 

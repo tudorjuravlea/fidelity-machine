@@ -43,6 +43,21 @@ The network is reached only here, each on an explicit command:
   write a hook, or edit any settings file.
 - `scripts/capture-figma.mjs` writes the lock it is pointed at and the derived token files in
   `assets/` beside it, and refuses to overwrite an existing lock without `--merge`.
+- `scripts/capture-code.mjs` writes one file, the bundle at `--out`, and refuses an `--out`
+  that lies inside `--root` or is a link. It reads the tree under `--root` as text: it imports
+  only the file system and path modules, so it has no way to run a config it finds, it follows
+  no symlink under the root, and a test scans its source for the spellings that load or run
+  code, reach the network or read the environment. That scan is a list of spellings, not a
+  proof.
+- `scripts/capture-figma.mjs` refuses a lock, with exit 2 and before it writes a file or makes
+  a folder, when the lock holds a token value or slot name that could end its declaration in
+  `tokens.css` or open markup (other scripts inline that file into a page), a token family or
+  value of the wrong shape, a name, capture date or lock path that could end the comment at
+  the top of `tokens.css` and `tailwind.tokens.cjs` (in the second, text after the comment
+  would run as JavaScript when the file is required), or a `fonts` entry that could break out
+  of the `@font-face` rule `build-component-fixture.mjs` writes from it. The check runs when a
+  lock is captured or derived again: a lock edited by hand and not derived again is read by
+  `build-component-fixture.mjs` as it stands.
 - `render.mjs`, `geometry.mjs`, `layout-audit.mjs`, `operability-audit.mjs`, `diff.mjs`,
   `colour-census.mjs`, `probe-blind-spots.mjs` and `verify.mjs` write under `.render/` and
   `.report/` next to the lock (CONTRACT.md §Invocation contract); `motion.mjs` writes under

@@ -260,6 +260,59 @@ one-way derives `assets/tokens.css` + `assets/tailwind.tokens.cjs`; refuses to t
 existing lock without `--merge`; exit 0 written, exit 2 bad/unparseable input. After it
 writes: re-read the lock and resume the original task from it — not from your notes.
 
+## Codebase tokens → capture-code.mjs (rung 2)
+
+When the source of truth is a codebase, do not retype its tokens. Read them:
+
+    node scripts/capture-code.mjs --root <codebase> --out <project>/capture.json
+    node scripts/capture-figma.mjs --input <project>/capture.json --out <project>/design-lock.json [--merge]
+
+`--out` has to lie outside `--root`: the reader writes nothing into the tree it reads.
+
+The first command reads text and runs nothing in the tree. It takes CSS custom properties
+with the scope each was declared in, Tailwind v4 `@theme`, top-level SCSS and Less variables
+that are one reference or a plain value, and `*.tokens.json` files. It writes one bundle:
+`codeCapture`, which says where every declaration came from (file, line, scope), its tier
+(a literal is Measured, a resolved alias is Derived and carries its chain) and the reason
+for each one it did not carry; and `variableDefs`, which the second command takes as it
+takes a Figma capture.
+
+Its rule is narrow on purpose: a value is carried only when the text alone decides it. The
+reader does not compute the cascade, does not evaluate a preprocessor and does not convert
+units. So expect lists, and read `codeCapture` before the second command. What it lists was
+not carried, and each list is work for you, not noise:
+
+- `conflicts`, and entries marked `not-settled`: one slot, or one name, with different
+  values. No order, layer or file decides between them. The usual cause is a root that holds
+  more than one system; point `--root` at one.
+- `unresolved` and `cycles`: a reference with no declaration the reader can stand behind
+  (nothing declares it, the name has several values, or one of its declarations could not be
+  read). It is never given a value, and a `var()` fallback is not used in its place.
+- `darkNotCarried`: a light value that would differ in the dark scheme because it refers to
+  a name dark declares again. The reader does not copy it into dark; add the dark value
+  yourself, from the rendered page.
+- `unclassified`: a name no token family takes, or a value outside the family's notation.
+  Lengths are px: `0.5rem` is not read as a number, because the root font size is not in
+  the file. A colour is a hex or one colour function of numbers: a named colour and a bare
+  channel list (`220 90% 56%`) are listed. A font family is one name: a font stack is listed.
+  Typography is taken only as a whole role (`--font-<role>-family`, `-size`, `-weight`,
+  `-line-height`); a size scale names no role, so map it to roles yourself and say so.
+- `presentNotRead`: JavaScript and TypeScript theme configs, and files named like a token
+  file that are not `*.tokens.json`. They are never evaluated. Read them yourself and add
+  their values by hand, at the same rung.
+- `notRead`: what needs a preprocessor (maps, functions, mixins, interpolation), with its
+  line, and any page (`.html`, `.vue`, `.svelte`) that declares custom properties in a
+  `<style>` block. Pages are named, not read: lift those values yourself, or move them into
+  a stylesheet.
+
+The SCSS, Less and token-file readers are proven on fixtures only; check what they carried
+against the source the first time you use them on a real tree.
+
+Exit 6 is not a pass: nothing usable was read, a bound stopped the read, or a file could
+not be opened. The bundle then holds no `variableDefs` and the second command refuses it.
+The bundle holds tokens only: screens, references, fonts and the component map are still
+captured the usual way, in the same `capture.json` beside `variableDefs`.
+
 ## Fallback B2 — reference images only
 
 When Figma MCP access is impossible (no auth path, exported mocks, live-product shots):
@@ -362,7 +415,7 @@ trusts it.
 | Rung | Source | Use |
 |---|---|---|
 | 1 | Design system / Figma variables (MCP capture) | as-is — this whole document |
-| 2 | Codebase | lift EXACT values from token/theme files + 2–3 real components; never redraw from memory |
+| 2 | Codebase | lift EXACT values from token/theme files + 2–3 real components; never redraw from memory. `scripts/capture-code.mjs` reads the declared tokens for you (§Codebase tokens); the components are still yours to read |
 | 3 | Live product | screenshot the URL at a known viewport |
 | 4 | Brand assets / marketing | extract palette, type, mood |
 | 5 | Competitor reference | demand URL or screenshot — never fuzzy training-data impressions |

@@ -4,6 +4,9 @@
 #   - the pixel self-test runs on macOS only: the golden reference screenshot was captured
 #     on macOS, and font antialiasing is platform-specific. A cross-platform pixel claim
 #     needs a per-platform reference, not a looser threshold (CONTRACT.md: thresholds are law).
+#   - the planted breaks of the capture reader and of capture-figma's refusal run in a job of
+#     their own, on Ubuntu, one list to a matrix entry: together they are the longest lists
+#     here, and their tests stay in the static gates.
 #   - Windows is experimental: failures there are informative, not blocking, until the
 #     platform is genuinely supported.
 name: gates
@@ -91,6 +94,27 @@ jobs:
       - run: node --test "fixtures/motion/*.test.mjs"
       - run: node scripts/motion.mjs --self-test
       - run: node scripts/motion.mjs --self-test --manifest fixtures/motion/fonts/manifest.json
+
+  capture-breaks:
+    name: capture planted breaks (${{ matrix.list }})
+    strategy:
+      fail-fast: false
+      matrix:
+        list:
+          - fixtures/capture/capture-code-reading.mutations.mjs
+          - fixtures/capture/capture-code-names.mutations.mjs
+          - fixtures/capture/capture-code-values.mutations.mjs
+          - fixtures/capture/capture-code-bounds.mutations.mjs
+          - fixtures/capture/token-breakout.mutations.mjs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/mutation-run.mjs ${{ matrix.list }}
 
   pixel-self-test:
     name: pixel self-test (macOS, reference platform)

@@ -911,39 +911,72 @@ export function scaleEntries(tokens) {
   };
 }
 
+// What the three derived files say of where they come from: the path of the lock, its name and
+// its capture date. tokens.css and tailwind.tokens.cjs hold it in a comment, tokens.dtcg.json in a string.
+function derivedFrom(lockRef, lockName, capturedAt) { return `DERIVED from ${lockRef} ("${lockName}", captured ${capturedAt})`; }
+
+// Every declaration tokens.css takes from a lock as it stands, family by family, each as
+// [where its name is in the lock, the property, where its value is, the value as it is written].
+// emitTokensCss writes these rows and tokenBreakout reads these rows, so what is checked is what
+// is written. `wrong` names the first family or value that is not of the shape a lock holds
+// (design-lock.schema.json); what is wrong gives no row.
+function tokenRows(tokens) {
+  let wrong = null;
+  const not = (at, want, v) => { wrong ??= [at, want, v]; };
+  const named = (at, v) => {
+    if (v === undefined || v === null) return [];
+    if (!isPlainObject(v)) { not(at, 'an object of named values', v); return []; }
+    return Object.entries(v);
+  };
+  const text = (at, v) => { if (typeof v === 'string') return true; not(at, 'a string', v); return false; };
+  const number = (at, v) => { if (typeof v === 'number' && Number.isFinite(v)) return true; not(at, 'a number', v); return false; };
+  const rows = { light: [], spacing: [], radii: [], typography: [], elevation: [], dark: [] };
+  const colors = Object.fromEntries(named('tokens.colors', tokens?.colors));
+  for (const scheme of ['light', 'dark']) {
+    for (const [slot, v] of named(`tokens.colors.${scheme}`, colors[scheme])) {
+      if (text(`tokens.colors.${scheme}.${slot}`, v)) rows[scheme].push([`tokens.colors.${scheme}`, `--${slot}`, `tokens.colors.${scheme}.${slot}`, v]);
+    }
+  }
+  if (tokens?.spacing !== undefined && tokens.spacing !== null && !Array.isArray(tokens.spacing)) not('tokens.spacing', 'a list of numbers', tokens.spacing);
+  for (const [i, px] of (Array.isArray(tokens?.spacing) ? tokens.spacing : []).entries()) {
+    if (number(`tokens.spacing[${i}]`, px)) rows.spacing.push(['tokens.spacing', spacingVarName(px), 'tokens.spacing', `${px}px`]);
+  }
+  for (const [slot, v] of named('tokens.radii', tokens?.radii)) {
+    if (number(`tokens.radii.${slot}`, v)) rows.radii.push(['tokens.radii', `--radius-${slot}`, `tokens.radii.${slot}`, `${v}px`]);
+  }
+  for (const [role, spec] of named('tokens.typography', tokens?.typography)) {
+    const at = `tokens.typography.${role}`;
+    if (!isPlainObject(spec)) { not(at, 'an object with family, sizePx, weight and lineHeight', spec); continue; }
+    const row = (prop, key, value) => rows.typography.push(['tokens.typography', `--font-${role}-${prop}`, `${at}.${key}`, value]);
+    if (text(`${at}.family`, spec.family)) row('family', 'family', quoteFamily(spec.family));
+    if (number(`${at}.sizePx`, spec.sizePx)) row('size', 'sizePx', `${spec.sizePx}px`);
+    if (number(`${at}.weight`, spec.weight)) row('weight', 'weight', `${spec.weight}`);
+    if (number(`${at}.lineHeight`, spec.lineHeight)) row('line-height', 'lineHeight', `${spec.lineHeight}`);
+    if (spec.letterSpacingEm !== undefined && number(`${at}.letterSpacingEm`, spec.letterSpacingEm)) row('letter-spacing', 'letterSpacingEm', `${spec.letterSpacingEm}em`);
+  }
+  for (const [slot, v] of named('tokens.elevation', tokens?.elevation)) {
+    if (text(`tokens.elevation.${slot}`, v)) rows.elevation.push(['tokens.elevation', `--shadow-${slot}`, `tokens.elevation.${slot}`, v]);
+  }
+  return { rows, wrong };
+}
+
 function emitTokensCss(tokens, lockName, capturedAt, lockRef) {
   const out = [];
-  out.push(`/* tokens.css — DERIVED from ${lockRef} ("${lockName}", captured ${capturedAt})`);
+  out.push(`/* tokens.css — ${derivedFrom(lockRef, lockName, capturedAt)}`);
   out.push(' * by scripts/capture-figma.mjs. HAND-EDITING BANNED (CONTRACT.md): edit the lock');
   out.push(' * (or re-capture), then re-derive. */');
   out.push(':root {');
-  const light = tokens.colors?.light ?? {};
-  if (Object.keys(light).length > 0) {
-    out.push('  /* colors — light (semantic slots) */');
-    for (const [slot, v] of Object.entries(light)) out.push(`  --${slot}: ${v};`);
-  }
-  if (Array.isArray(tokens.spacing) && tokens.spacing.length > 0) {
-    out.push('  /* spacing scale (suffix = px/4 on the 4pt grid, else raw px) */');
-    for (const px of tokens.spacing) out.push(`  ${spacingVarName(px)}: ${px}px;`);
-  }
-  if (tokens.radii && Object.keys(tokens.radii).length > 0) {
-    out.push('  /* radii */');
-    for (const [slot, v] of Object.entries(tokens.radii)) out.push(`  --radius-${slot}: ${v}px;`);
-  }
-  if (tokens.typography && Object.keys(tokens.typography).length > 0) {
-    out.push('  /* typography roles */');
-    for (const [role, spec] of Object.entries(tokens.typography)) {
-      out.push(`  --font-${role}-family: ${quoteFamily(spec.family)};`);
-      out.push(`  --font-${role}-size: ${spec.sizePx}px;`);
-      out.push(`  --font-${role}-weight: ${spec.weight};`);
-      out.push(`  --font-${role}-line-height: ${spec.lineHeight};`);
-      if (spec.letterSpacingEm !== undefined) out.push(`  --font-${role}-letter-spacing: ${spec.letterSpacingEm}em;`);
-    }
-  }
-  if (tokens.elevation && Object.keys(tokens.elevation).length > 0) {
-    out.push('  /* elevation */');
-    for (const [slot, v] of Object.entries(tokens.elevation)) out.push(`  --shadow-${slot}: ${v};`);
-  }
+  const { rows } = tokenRows(tokens);
+  const family = (title, list) => {
+    if (list.length === 0) return;
+    out.push(`  /* ${title} */`);
+    for (const [, prop, , value] of list) out.push(`  ${prop}: ${value};`);
+  };
+  family('colors — light (semantic slots)', rows.light);
+  family('spacing scale (suffix = px/4 on the 4pt grid, else raw px)', rows.spacing);
+  family('radii', rows.radii);
+  family('typography roles', rows.typography);
+  family('elevation', rows.elevation);
   const { declared, durations, easings } = motionEntries(tokens);
   if (durations.length > 0 || easings.length > 0) {
     out.push('  /* motion */');
@@ -978,11 +1011,10 @@ function emitTokensCss(tokens, lockName, capturedAt, lockRef) {
     for (const [k, v] of scales.breakpoints) out.push(`  --breakpoint-${k}: ${v}px;`);
   }
   out.push('}');
-  const dark = tokens.colors?.dark ?? {};
-  if (Object.keys(dark).length > 0) {
+  if (rows.dark.length > 0) {
     out.push('');
     out.push('[data-theme="dark"] {');
-    for (const [slot, v] of Object.entries(dark)) out.push(`  --${slot}: ${v};`);
+    for (const [, prop, , value] of rows.dark) out.push(`  ${prop}: ${value};`);
     out.push('}');
   } else {
     out.push('');
@@ -1015,7 +1047,7 @@ function emitTailwindTokens(tokens, lockName, capturedAt, lockRef) {
   if (scales.zIndex.length > 0) tw.zIndex = Object.fromEntries(scales.zIndex.map(([k]) => [k, `var(--z-${k})`]));
   if (scales.breakpoints.length > 0) tw.screens = Object.fromEntries(scales.breakpoints.map(([k, v]) => [k, `${v}px`]));
   return [
-    `/* tailwind.tokens.cjs — DERIVED from ${lockRef} ("${lockName}", captured ${capturedAt})`,
+    `/* tailwind.tokens.cjs — ${derivedFrom(lockRef, lockName, capturedAt)}`,
     ' * by scripts/capture-figma.mjs. HAND-EDITING BANNED (CONTRACT.md): edit the lock',
     ' * (or re-capture), then re-derive. Spread into tailwind.config theme.extend. */',
     '"use strict";',
@@ -1030,7 +1062,7 @@ function emitTailwindTokens(tokens, lockName, capturedAt, lockRef) {
 function emitDtcg(tokens, lockName, capturedAt, lockRef) {
   const dim = (px) => ({ $type: 'dimension', $value: `${px}px` });
   const out = {
-    $description: `DERIVED from ${lockRef} ("${lockName}", captured ${capturedAt}) by scripts/capture-figma.mjs. HAND-EDITING BANNED (CONTRACT.md §Provenance): edit the lock (or re-capture), then re-derive.`,
+    $description: `${derivedFrom(lockRef, lockName, capturedAt)} by scripts/capture-figma.mjs. HAND-EDITING BANNED (CONTRACT.md §Provenance): edit the lock (or re-capture), then re-derive.`,
   };
 
   const light = tokens.colors?.light ?? {};
@@ -1120,13 +1152,82 @@ function emitDtcg(tokens, lockName, capturedAt, lockRef) {
 
 const sha256 = (buf) => 'sha256:' + createHash('sha256').update(buf).digest('hex');
 
+// tokens.css holds colours, shadows, font families and the numbers of a lock as they stand, and
+// other scripts inline that file into a page's <style>. What in a value could carry it out of its
+// declaration: the end of a declaration or a rule (; }), a block or a comment that opens ({ /*),
+// an escape of what follows (\), markup (< >, which is how </style> starts), a line break or a
+// control character, a string or a bracket left open. Returns what was found, or null.
+function cssBreakout(v) {
+  const bad = /[\x00-\x1f\x7f]|[;{}<>\\]|\/\*/.exec(v);
+  if (bad) return bad[0] < ' ' || bad[0] === '\x7f' ? 'a control character or a line break' : `${JSON.stringify(bad[0])}`;
+  let quote = null;
+  const open = [];
+  for (const ch of v) {
+    if (quote) { if (ch === quote) quote = null; }
+    else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '(' || ch === '[') open.push(ch === '(' ? ')' : ']');
+    else if ((ch === ')' || ch === ']') && open.pop() !== ch) return `a "${ch}" that closes nothing`;
+  }
+  return quote ? 'a string that is never closed' : open.length > 0 ? 'a bracket that is never closed' : null;
+}
+const kindOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'a list' : typeof v === 'object' ? 'an object' : typeof v === 'string' ? 'a string' : typeof v === 'number' ? 'a number' : String(v));
+const NOT_WRITTEN = 'nothing was written; correct it in the capture or in the lock';
+// Why this lock's token families cannot be written into tokens.css, or null: a family or a value
+// of the wrong shape, or a property or a value that would break out of its declaration.
+function tokenBreakout(tokens) {
+  const { rows, wrong } = tokenRows(tokens);
+  if (wrong) return `${wrong[0]} is ${kindOf(wrong[2])} where a lock holds ${wrong[1]} — ${NOT_WRITTEN}`;
+  for (const [nameAt, prop, valueAt, value] of Object.values(rows).flat()) {
+    const what = cssBreakout(prop) ? [nameAt, cssBreakout(prop)] : cssBreakout(value) ? [valueAt, cssBreakout(value)] : null;
+    if (what) return `${what[0]} holds ${what[1]}, which would let it break out of its declaration in tokens.css — ${NOT_WRITTEN}`;
+  }
+  return null;
+}
+// tokens.css and tailwind.tokens.cjs open with a comment that holds derivedFrom(): a comment end
+// there is CSS in the one and JavaScript in the other, and a "<" is how a style end tag starts.
+function commentBreakout(lockRef, name, capturedAt) {
+  for (const [what, text] of [['the path of the lock', lockRef], ['the name of the lock', name], ['the capture date of the lock', capturedAt]]) {
+    if (typeof text !== 'string') { if (text === undefined && what.includes('date')) continue; return `${what} is ${kindOf(text)} where a lock holds a string — ${NOT_WRITTEN}`; }
+    const bad = /\*\/|<|[\x00-\x1f\x7f\u2028\u2029]/.exec(text);
+    if (bad) return `${what} holds ${bad[0] === '*/' || bad[0] === '<' ? JSON.stringify(bad[0]) : 'a control character or a line break'}, which would let it break out of the comment at the top of tokens.css and tailwind.tokens.cjs — ${NOT_WRITTEN}`;
+  }
+  return null;
+}
+// scripts/build-component-fixture.mjs writes an @font-face rule from every entry of the lock's
+// fonts into the style element that holds tokens.css: the family in quotes, each file in a url()
+// string, each weight as it stands. Refused here, where the lock is written, in the form they take there.
+function fontBreakout(fonts) {
+  if (fonts === undefined || fonts === null) return null;
+  const shape = (at, v, want) => `${at} is ${kindOf(v)} where a lock holds ${want} — ${NOT_WRITTEN}`;
+  const out = (at, what) => `${at} holds ${what}, which would let it break out of the @font-face rule a fixture page writes from it — ${NOT_WRITTEN}`;
+  if (!Array.isArray(fonts)) return shape('fonts', fonts, 'a list');
+  for (const [i, font] of fonts.entries()) {
+    const at = `fonts[${i}]`;
+    if (!isPlainObject(font)) return shape(at, font, 'an object with family, files and fontChecks');
+    if (typeof font.family !== 'string') return shape(`${at}.family`, font.family, 'a string');
+    if (cssBreakout(`"${font.family}"`)) return out(`${at}.family`, cssBreakout(`"${font.family}"`));
+    for (const key of ['files', 'weights']) if (font[key] !== undefined && font[key] !== null && !Array.isArray(font[key])) return shape(`${at}.${key}`, font[key], 'a list');
+    for (const [k, file] of (font.files ?? []).entries()) {
+      if (typeof file !== 'string') return shape(`${at}.files[${k}]`, file, 'a string');
+      if (cssBreakout(`url("../${file}")`)) return out(`${at}.files[${k}]`, cssBreakout(`url("../${file}")`));
+    }
+    for (const [k, weight] of (font.weights ?? []).entries()) {
+      if (typeof weight !== 'number' || !Number.isFinite(weight)) return shape(`${at}.weights[${k}]`, weight, 'a number');
+    }
+  }
+  return null;
+}
+
 // Emit all three derived artifacts from a final lock and return the provenance receipt.
 // Single source of truth for both the capture path and --derive (CONTRACT.md §Provenance).
+// The one place the derived files are written, so the one place a lock is refused: before any write.
 function deriveAssets(lock, outPath, assetsDir) {
-  mkdirSync(assetsDir, { recursive: true });
   const lockRef = path.relative(assetsDir, outPath) || path.basename(outPath);
   const name = lock.meta.name;
   const at = lock.meta.capturedAt;
+  const refused = tokenBreakout(lock.tokens) ?? commentBreakout(lockRef, name, at) ?? fontBreakout(lock.fonts);
+  if (refused) fail(refused);
+  mkdirSync(assetsDir, { recursive: true });
   const files = {
     'tokens.css': emitTokensCss(lock.tokens, name, at, lockRef),
     'tailwind.tokens.cjs': emitTailwindTokens(lock.tokens, name, at, lockRef),
@@ -1342,8 +1443,6 @@ if (!args.merge) {
 }
 
 // write the lock + derived assets (assets are ALWAYS regenerated from the final lock)
-mkdirSync(path.dirname(outPath), { recursive: true });
-mkdirSync(assetsDir, { recursive: true });
 // Emit derived assets first, then stamp the receipt into the lock and write it ONCE — so the
 // artifact hashes and the lock that records them are always the same generation.
 const derived = deriveAssets(lock, outPath, assetsDir);

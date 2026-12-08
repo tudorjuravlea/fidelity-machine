@@ -75,6 +75,67 @@ lock-impacting changes are classified per CONTRACT.md §Change classes.
   orders. No script changes.
 
 ### Added
+- **`capture-code.mjs` reads the design tokens a codebase declares, as text** (rung 2 of the
+  capture ladder gets its script). `node scripts/capture-code.mjs --root <dir> --out
+  <capture.json>` takes CSS custom properties with the scope each was declared in (`:root`,
+  `html`, `:host`, `.dark`, `[data-theme=…]`, `@media (prefers-color-scheme: dark)`,
+  Tailwind v4 `@theme`), top-level SCSS and Less variables that are one reference or a plain
+  value, and `*.tokens.json` files, and writes the bundle `capture-figma.mjs --input`
+  already takes, with a `codeCapture` section that gives every declaration its file, line,
+  scope and tier (a literal is measured, a resolved alias is derived and carries its chain).
+  It runs nothing it reads: JavaScript and TypeScript theme configs are listed as present and
+  not read, and a test scans the script for the spellings that load or run code, reach the
+  network or read the environment. Its rule is that a value is carried only when the text
+  alone decides it, and that everything else it read is listed with the reason. A name
+  declared with two values anywhere in a scheme is not settled: none of its declarations is
+  carried and nothing that refers to it is, and no order, layer or file is weighed. A value
+  is carried into a family only when the whole of it is that family's notation, so a named
+  colour, a bare channel list, a preprocessor expression, a rem length and a font stack are
+  listed, not carried. A light value that would differ in the dark scheme through an alias
+  is not copied into dark. A reference that cannot be resolved has no value (never an empty
+  string, never its fallback), and a cycle is reported. Every bound is stated in the bundle
+  and tested at its edge; a token file is measured for nesting before it is parsed, so one
+  nested 150,000 deep is set aside at once, and no path over the name bound is kept or
+  built, so long names over many leaves cost what the file's size costs; a key written twice
+  in one object of a token file is listed and nothing under it is carried, where the last of
+  the two used to be carried without a word; a bound that stops the read gives exit 6 and a bundle with no
+  `variableDefs`, which `capture-figma.mjs` refuses. The script has no exit 1: an `--out` it
+  cannot use and an error it did not expect are one line and exit 2. It follows no symlink
+  under the root, skips `node_modules`, build output and dot-folders, and writes nothing
+  inside the tree it reads.
+  `capture-figma.mjs` changes in one way: before it writes a lock or a derived file, on a
+  capture and on `--derive`, it refuses with exit 2, naming the place, what it used to write
+  as it stood. A token value or slot name that could break out of its declaration in
+  `tokens.css` (a control character or a line break, `;`, a brace, `<`, `>`, a backslash,
+  `/*`, an open string or bracket). A token family or value that is not of the shape the
+  schema gives it: a list where an object belongs used to be written as it stood, and a
+  `spacing` object or a role that is `null` used to end in a stack trace. `*/`, `<`, a
+  control character or a line break in the lock's name, capture date or file path, which sit
+  in the comment at the top of `tokens.css` and `tailwind.tokens.cjs`: in the second, a
+  comment that was ended ran as JavaScript when the file was required. A `fonts` entry that
+  could break out of the `@font-face` rule `build-component-fixture.mjs` writes from it. A
+  refused capture no longer leaves an empty `assets` folder behind. Known narrowing: a font
+  family written with a CSS escape (`Font\ Awesome\ 6`) was written before and is refused
+  now; write the name itself (`Font Awesome 6`) and it is quoted. The lock and its schema
+  are unchanged, and the golden lock derives the same bytes. The round trip from a tree into a schema-valid lock,
+  with every key landed, is a test. Planted breaks: 212 of 212 caught for the reader, in
+  four lists, and 86 of 86 for the refusal; the five lists run in a CI job of their own
+  (`capture-breaks`, Ubuntu, one list to a matrix entry) and their tests stay in the static
+  gates. `references/spec-capture.md` gains the route, CONTRACT.md the
+  invocation.
+  On real work: 122 roots read and none written into (a folder and its parent are both
+  roots, so the sums below count some files more than once); 68 gave a bundle and 54
+  exited 6. 21,505 declarations in 258 stylesheet reads became 9,521 lock slots, and all 68
+  bundles derive a lock through `capture-figma.mjs` with no warning. 1,031 declarations were
+  left unresolved, 625 slots were conflicts, 1,690 declarations were unclassified, 2,170 sat
+  in a scope a lock does not hold, 88 light values were not copied into dark, and 2 theme
+  configs were present and not read. A root that holds more than one system gives
+  conflicts, not a capture. Every declaration read was a CSS
+  custom property, so the SCSS, Less and token-file readers are proven on fixtures only. Of
+  the 54 roots that gave nothing, 14 keep their tokens in a `<style>` block of a page, which
+  this reader names and does not read. With the refusal in place, 74 locks were derived
+  again in scratch copies: none is newly refused, and each one that derived before derives
+  the same bytes.
 - **A scaffolded skill's files are held to the tree, and set-up says what it did not check.**
   Four things, each with a test that failed first.
   *The entry file.* A skill is scaffolded into a temp folder and its real `SKILL.md` is read:
