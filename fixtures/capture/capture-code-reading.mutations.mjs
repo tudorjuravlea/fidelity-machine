@@ -39,7 +39,8 @@ export default {
     { name: 'the nesting bound is one deeper', find: 'deep: stack.length >= MAX_DEPTH }', replace: 'deep: stack.length > MAX_DEPTH }' },
     { name: 'the nesting bound is one short', find: 'deep: stack.length >= MAX_DEPTH }', replace: 'deep: stack.length >= MAX_DEPTH - 1 }' },
     { name: 'what is nested too deep is read all the same', find: 'if (t && !stack[stack.length - 1]?.deep) on.statement', replace: 'if (t) on.statement' },
-    { name: 'a file too deep is named once for every block', find: 'if (found.tooDeep[found.tooDeep.length - 1]?.file !== file) found.tooDeep.push', replace: 'found.tooDeep.push' },
+    // Named twice, not once for every block: that break filled the memory of a CI runner on the 150,000-deep input and ended it.
+    { name: 'a file too deep is named twice', find: 'found.tooDeep.push({ file, line }); };', replace: 'found.tooDeep.push({ file, line }, { file, line }); };' },
     { name: 'a declaration the file ends inside is read', find: 'flush(paren > 0);', replace: 'flush(false);' },
     // ---- stylesheets
     { name: 'a $name in a Less file is a custom property', find: "      if (name[0] !== '-' && !variable) return;", replace: '' },
