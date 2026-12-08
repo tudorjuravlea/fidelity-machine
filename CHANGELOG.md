@@ -136,6 +136,77 @@ lock-impacting changes are classified per CONTRACT.md §Change classes.
   this reader names and does not read. With the refusal in place, 74 locks were derived
   again in scratch copies: none is newly refused, and each one that derived before derives
   the same bytes.
+- **Operability audit: a link that leads nowhere** (`scripts/operability-core.mjs`; rule
+  `dead-link`, ERROR, and `broken-reference` for a place on the same page; class: additive). A
+  link is judged by its address and never pressed, and only where the address alone proves it
+  leads nowhere: a false ERROR on a page that works costs more than a dead link missed.
+  `href="#"`, an empty `href` and a `javascript:` href that runs nothing (`javascript:` alone,
+  or `void(0)`) are `dead-link`. So is a link to a file that is not in the lock's folder, read
+  only for a relative address in plain letters that ends in `.html`, `.htm` or `.pdf` and
+  stays inside that folder, its name compared letter for letter whatever the disk does with
+  capitals; a path from the root, a path with no extension, a folder and a file outside the
+  lock's folder are a server's business and are not read. A link to a place on its own page
+  where no element has that id, and no `<a>` that name, is a `broken-reference` in the words of
+  every other id that points nowhere (`#top` is the browser's own and is quiet); a fragment
+  shaped like a route (one with `/`, `!`, `?` or `=`) is no id and says nothing. Three
+  decisions, each pinned by a test: a link with a click listener of its own is a button written
+  as a link and is quiet; a link under a container, a document or a window that listens for
+  clicks is not judged and is counted in `manual[]`, never a finding and never exit 6; on a
+  page whose window listens for `hashchange` or `popstate`, `#` and a fragment are addresses
+  for its router, counted in `manual[]`. A link that says it is a button (`role="button"`) or
+  is `aria-disabled`, a link that is not rendered, and anything under `data-operable-ignore`,
+  is not judged. The browser driver's own click listener on the window is told from the page's
+  by where it was registered from, so the command does not read every page as one that answers
+  clicks. `operability-audit.mjs` passes the lock's folder to the audit; no flag changes. When links
+  were read and not judged its verdict line says how many and why (`links not judged: N of M`),
+  and the report's `summary.linksNotJudged` carries the count.
+  **Proof:** `fixtures/operable/links.test.mjs` (48 cases, one of them every `.good` page of
+  the operable and layout folders) and four more through the command; 93 of 93 planted breaks
+  caught. Seven fixtures of other rules had links to places that were never on their pages;
+  each now names a place that is there.
+  **On real work (read-only):** 599 pages in 33 trees, none of which declares `operable`, so no
+  verdict changes today. Run by hand over all of them, the rule read 104 rendered links on 20
+  pages: 62 placeholders and 4 places that are not on their page, on 8 pages; 13 links on 3
+  pages sit under a listener and are counted, not judged; no page is inconclusive and no file
+  was missing. Every finding is what it says: those pages are pictures of navigation, which is
+  what leaving `operable` off is for.
+  **It cannot see:** what a script does with a click, where a link over http(s) or a path a
+  server resolves leads, and whether a listener on a container answers the link under it. A
+  page listener registered from code that names no source (a string timer, `new Function`) is
+  read as the driver's, so the links under it are judged.
+- **Layout audit: a picture that did not load** (`scripts/layout-audit-core.mjs`, rule
+  `picture-missing`, ERROR, in the layout gate; class: additive). A static screen that shows a
+  broken picture used to pass every gate that has no reference to hold it against. An `<img>`
+  is read from its own state (complete, with no natural size), at the source a `<picture>` or
+  `srcset` chose; an SVG `<image>` and every layer of a `background-image`, the page's own
+  included, keep no such state, so their address is asked for once more, and only where that
+  stays on the machine or with the origin that served the page. A wrong path and an empty file
+  read the same. One finding per address, with the number of places and the address as the
+  way there from the page (a climb of `../` for a picture above the page's folder), judged as
+  the browser resolved it, so another origin written `//host/…` or in capitals is still another
+  origin. Not findings: a picture under `display:none` or `visibility:hidden` (one at
+  `opacity: 0` is judged: a picture that waits there to fade in stays there when it fails),
+  anything under `data-layout-ignore`, an `<img>` with no address at all (a script may give it
+  one later), and a lazy picture outside the frame that the browser never asked for (counted
+  in `manual[]`; one in the frame is waited for, and one that was asked for and failed is
+  found). Another origin is never asked twice: an `<img>` from there that arrived is judged,
+  one that did not arrive is deferred (exit 6: the network may have been away, which is
+  neither a finding nor a pass), and a background or an SVG image from there is counted in
+  `manual[]`. A picture still loading after 2 s is deferred. Whether the alt text is empty
+  plays no part. `layout-audit.mjs` now says "could not be judged" for what it deferred, since
+  that is no longer only an element that was animating.
+  **Proof:** `fixtures/layout/pictures.test.mjs` (32 cases: a page served by its own origin
+  through a made-up host, every `.good` page of the layout and operable folders, and two
+  through `render.mjs` and `layout-audit.mjs` on a throwaway lock; no request leaves the
+  machine, and the tree gains no picture file); 55 of 55 planted breaks caught.
+  **On real work (read-only):** 599 pages in 33 trees: 1,750 pictures judged on 519 pages, no
+  finding, nothing deferred, so no verdict changes. That run refuses every request to another
+  origin; none of those pages asks for a picture there.
+  **It cannot see:** whether it is the right picture, sharp enough or well cropped; a mask, a
+  border image, a list marker, a background that holds an `image-set()`, a `blob:` background,
+  a pseudo-element's background, the background of the `<html>` element, a `<video>` poster
+  and what a canvas draws are not read. The idea of asking the page whether its pictures
+  loaded is the one the motion gate already uses on a film's frames.
 - **A scaffolded skill's files are held to the tree, and set-up says what it did not check.**
   Four things, each with a test that failed first.
   *The entry file.* A skill is scaffolded into a temp folder and its real `SKILL.md` is read:

@@ -1,0 +1,13 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>layout fixture</title><style>body{margin:24px;font:14px/20px Arial,sans-serif;color:#222;background:#fff}img,svg,div{display:block;margin:8px 0}.tile{width:60px;height:40px;background-image:url(pictures/no-such-tile.png)}</style></head><body>
+<p>Pictures that did not arrive, each by another road.</p>
+<img id="wrong-path" src="pictures/no-such.png" width="120" height="80" alt="Revenue chart">
+<img id="zero-byte" src="pictures/empty.png" width="120" height="80" alt="Team photo">
+<picture><source srcset="pictures/no-such-wide.png" media="(min-width: 100px)"><img id="choice" src="../golden/reference/home.png" width="40" height="40" alt="Logo"></picture>
+<img id="set" srcset="pictures/no-such-2x.png 2x, pictures/no-such-1x.png 1x" width="40" height="40" alt="Badge">
+<img id="faded" src="pictures/no-such-faded.png" width="40" height="40" alt="Portrait" style="opacity:0">
+<svg width="40" height="40" viewBox="0 0 40 40"><image id="vector" href="pictures/no-such-in-svg.png" width="40" height="40"/></svg>
+<div id="backdrop" style="width:120px;height:80px;background-image:url(pictures/no-such-bg.png)"></div>
+<div id="tile-a" class="tile"></div><div id="tile-b" class="tile"></div>
+<div id="layers" style="width:60px;height:40px;background-image:url(../golden/reference/home.png),url(pictures/no-such-second.png)"></div>
+<div id="inline-bg" style="width:60px;height:40px;background-image:url(data:image/png;base64,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA)"></div>
+</body></html>

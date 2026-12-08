@@ -165,7 +165,7 @@ async function main() {
         await page.evaluate(() => document.fonts.ready);
         await page.mouse.move(screen.captureWidth - 1, screen.captureHeight - 1);
         try {
-          result = await auditPage(page, { maxStops: args.maxStops, patterns: args.patterns });
+          result = await auditPage(page, { root: lockDir, maxStops: args.maxStops, patterns: args.patterns });
         } catch (err) {
           console.error(`${tag} exit 5 (render failure): the audit could not read the page: ${err.message}`);
           hadRenderFailure = true;
@@ -184,6 +184,12 @@ async function main() {
       if (failing) hadFailure = true;
       if (inconclusive) hadInconclusive = true;
 
+      // A pass that judged no link must not read like a pass that judged them all.
+      const quiet = result.checked.linksNotJudged;
+      const notJudged = quiet.listener + quiet.router + quiet.file;
+      const linkClause = notJudged === 0 ? '' : `; links not judged: ${notJudged} of ${result.checked.links} (${[
+        quiet.listener && `${quiet.listener} under a click listener`, quiet.router && `${quiet.router} read as addresses for a router`, quiet.file && `${quiet.file} to a file that was not read`,
+      ].filter(Boolean).join(', ')})`;
       const reasons = [...result.deferred];
       if (judged === 0) reasons.push('nothing to operate: the page has no control and no id reference to judge');
 
@@ -194,7 +200,7 @@ async function main() {
         strict: args.strict,
         patterns: args.patterns,
         status,
-        summary: { errors: errors.length, warns: warns.length, deferred: result.deferred.length, checked: judged },
+        summary: { errors: errors.length, warns: warns.length, deferred: result.deferred.length, checked: judged, linksNotJudged: notJudged },
         checked: result.checked,
         findings: result.findings,
         deferred: result.deferred,
@@ -205,7 +211,7 @@ async function main() {
       await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
 
       const head = status === 'pass' ? 'PASS' : status === 'fail' ? 'FAIL' : 'INCONCLUSIVE';
-      console.log(`${tag} ${head} — ${errors.length} error(s), ${warns.length} warning(s), ${result.checked.controls} control(s), ${result.checked.references} reference(s), ${result.checked.tabStops} tab stop(s), ${result.checked.focusJudged} focus indicator(s) photographed, ${result.checked.texts} text(s) judged for contrast, ${result.checked.targets} target(s) measured, ${args.patterns ? `${result.checked.patterns} widget(s) driven, ${result.checked.clicks} toggle(s) clicked, ${result.checked.dialogs} dialog(s) opened` : 'no widget driven, no toggle clicked, no dialog opened (--no-patterns)'}`);
+      console.log(`${tag} ${head} — ${errors.length} error(s), ${warns.length} warning(s), ${result.checked.controls} control(s), ${result.checked.references} reference(s), ${result.checked.tabStops} tab stop(s), ${result.checked.focusJudged} focus indicator(s) photographed, ${result.checked.texts} text(s) judged for contrast, ${result.checked.targets} target(s) measured, ${args.patterns ? `${result.checked.patterns} widget(s) driven, ${result.checked.clicks} toggle(s) clicked, ${result.checked.dialogs} dialog(s) opened` : 'no widget driven, no toggle clicked, no dialog opened (--no-patterns)'}${linkClause}`);
       for (const f of errors) console.log(`${tag}   ERROR ${f.message}`);
       for (const f of warns) console.log(`${tag}   WARN  ${f.message}`);
       for (const r of reasons) console.log(`${tag}   inconclusive: ${r}`);

@@ -28,7 +28,7 @@ async function audit(file, opts = {}) {
 const rulesOf = (r) => r.findings.map((f) => f.rule);
 
 const RULES = ['control-box-fit', 'control-edge-inset', 'container-bottom-inset', 'text-inset', 'small-text',
-  'unit-wrapped', 'fat-row', 'empty-pane', 'mixed-icons', 'emoji-icon', 'text-clipped', 'control-overlap', 'colour-unbound'];
+  'unit-wrapped', 'fat-row', 'empty-pane', 'mixed-icons', 'emoji-icon', 'text-clipped', 'control-overlap', 'colour-unbound', 'picture-missing'];
 
 for (const rule of RULES) {
   test(`${rule}: fires on the bad page, named with the element and a measured number`, async () => {

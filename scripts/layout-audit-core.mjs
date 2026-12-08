@@ -26,20 +26,37 @@
 //   text-clipped            WARN   a box that cuts its own words (overflow hidden/clip) with no ellipsis or clamp
 //   control-overlap         WARN   two controls in one layer sharing more than 25 % of the smaller one's area
 //   colour-unbound          WARN   a painted colour that did not move when every colour token on the page was changed
+//   picture-missing         ERROR  a picture the page shows that did not load: an <img> (the source a <picture> or
+//                                  srcset chose), an SVG <image>, a background-image; one finding per address
 //   rtl-overflow            ERROR  what leaves the frame or is cut only when the page is mirrored (auditMirror, below;
 //                                  run only for a screen whose lock lists a right-to-left locale)
 // Opt-outs: `data-layout-ignore` on an element skips it and everything under it. Anything whose
 // geometry is animating when the audit runs is DEFERRED (reported, not judged): a deferred item
 // makes the run inconclusive (exit 6), never a pass.
 //
+// Pictures. An <img> is read from its own state (complete, with no natural size): nothing is
+// asked for twice. A background-image and an SVG <image> keep no such state, so each address
+// is asked for once more, and never from another origin: a file:, a data: or the origin that
+// served the page. A picture from another origin (http or https, not the page's own) is judged
+// only as an <img> that arrived; one that did not arrive is deferred (the network may have been
+// away: not a finding against the screen, and not a pass), and one shown as a background or
+// inside an SVG is counted in manual[]. A picture is one the page shows: display:none and
+// visibility:hidden keep it out, opacity does not (a picture that waits at opacity 0 to fade in
+// is the one that stays there when it fails). An <img> with no address at all is not a picture
+// that failed (a script may give it one later) and is not counted.
+// A lazy <img> outside the frame that the browser never asked for is counted in manual[]; one in
+// the frame is waited for (2 s). The idea of asking the page whether its pictures loaded is the
+// one the motion gate's picture probe uses on a film's frames (scripts/motion.mjs); nothing is
+// imported from it, because this function is serialised into the page.
+//
 // Thresholds follow the practice of product-illustration review tooling (words keep a 12 px inset,
 // 8 is the floor; rows are their words plus 12 px of padding) and are stated in every message.
 
-export function auditLayout(opts = {}) {
+export async function auditLayout(opts = {}) {
   const findings = [];
   const deferred = [];
   const manual = [];
-  const checked = { controls: 0, paddedContainers: 0, textLeaves: 0, panes: 0, lists: 0, iconGroups: 0, interactive: 0, paints: 0 };
+  const checked = { controls: 0, paddedContainers: 0, textLeaves: 0, panes: 0, lists: 0, iconGroups: 0, interactive: 0, paints: 0, pictures: 0 };
   const root = document.body;
   if (!root) return { findings, deferred, manual: ['no <body> to audit'], checked };
 
@@ -475,6 +492,100 @@ export function auditLayout(opts = {}) {
       add('colour-unbound', 'WARN', g.first, `paints ${g.kind} ${g.value} on ${g.count} element(s) and no colour token reaches it: it did not move when all ${forced.size} tokens on the page were changed — read it from a token var`, { kind: g.kind, value: g.value, count: g.count, tokens: forced.size });
     }
     if (anchors) manual.push(`${anchors} paint(s) are absolute white or black that no token reaches; the lint carves those out too, so check each is meant (text on a filled control usually is).`);
+  }
+
+  // ---- picture-missing ----------------------------------------------------------------------
+  // See "Pictures" in the header for what is asked of the page and what is never asked twice.
+  {
+    const WAIT = 2000;
+    const shown = (el) => el.checkVisibility({ visibilityProperty: true });
+    const inFrame = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth; };
+    // Not ours to ask about: served over the network by an origin that did not serve the page.
+    // (A page opened from a file has the origin "null", which no http address has.) An address
+    // that starts with http was written in full or resolved by the browser, so it parses.
+    const elsewhere = (url) => /^https?:/.test(url) && new URL(url).origin !== location.origin;
+    // The address as the way there from the page, where the two share a scheme and a host
+    // ("file:", "", "" are the first three parts of a file address): a picture above the page's
+    // folder is a climb of "../", however the page spelled it.
+    const label = (url) => {
+      if (url.startsWith('data:')) return `${url.slice(0, 40)}… (${url.length} characters)`;
+      const from = location.href.split(/[?#]/)[0].split('/').slice(0, -1);
+      const to = url.split('/');
+      let same = 0;
+      while (same < from.length && same < to.length - 1 && from[same] === to[same]) same++;
+      return same < 3 ? url : `${'../'.repeat(from.length - same)}${to.slice(same).join('/')}`;
+    };
+    const missing = new Map();   // address → { el, via, url, count }: the first place met, and how many
+    const miss = (el, via, url, count = 1) => {
+      const m = missing.get(url) ?? { el, via, url, count: 0 };
+      m.count += count;
+      missing.set(url, m);
+    };
+
+    const imgs = all.filter((el) => el.tagName === 'IMG' && shown(el));
+    const lazyAway = (img) => img.loading === 'lazy' && !img.complete && !inFrame(img);
+    const pending = imgs.filter((img) => !img.complete && !lazyAway(img));
+    await Promise.race([
+      Promise.all(pending.map((img) => new Promise((done) => { for (const type of ['load', 'error']) img.addEventListener(type, done, { once: true }); }))),
+      new Promise((done) => setTimeout(done, WAIT)),
+    ]);
+    let lazy = 0;
+    for (const img of imgs) {
+      if (lazyAway(img)) { lazy++; continue; }
+      const url = img.currentSrc;
+      if (!img.complete) { defer(img, `a picture was still loading after ${WAIT / 1000} s`); continue; }
+      if (img.naturalWidth > 0) { checked.pictures++; continue; }
+      if (!url) continue;   // no address at all: nothing was asked for, so nothing failed
+      if (elsewhere(url)) { defer(img, `a picture from another origin did not load (${url})`); continue; }
+      checked.pictures++;
+      miss(img, 'img', label(url));
+    }
+
+    // An SVG <image> and a background keep no load state of their own: the address is asked for
+    // once more, where that stays on this machine or with the page's own origin.
+    const asked = new Map();     // address → [{ el, via }]
+    let away = 0;
+    const ask = (el, via, written) => {
+      // Judged as the browser resolved it: "//host/x" and "HTTP://host/x" are another origin's too.
+      let url;
+      try { url = new URL(written, document.baseURI).href; } catch { return; }   // no address to ask for
+      if (url.startsWith('blob:')) return;   // may be let go once drawn: asking again would lie
+      if (elsewhere(url)) { away++; return; }
+      asked.set(url, [...(asked.get(url) ?? []), { el, via }]);
+    };
+    for (const el of all) {
+      if (el instanceof SVGImageElement && shown(el) && el.href.baseVal) ask(el, 'svg image', el.href.baseVal);
+    }
+    // The computed value holds every layer's address resolved and quoted. The body is not in
+    // `all`, so its own opt-out is asked here.
+    for (const el of [root, ...all]) {
+      if (ignored(el)) continue;
+      const image = getComputedStyle(el).backgroundImage;
+      if (!image.includes('url(') || image.includes('image-set(') || !visible(el)) continue;
+      for (const m of image.matchAll(/url\("([^"\\]+)"\)/g)) ask(el, 'background', m[1]);
+    }
+    const answers = await Promise.all([...asked.keys()].map((url) => new Promise((done) => {
+      const probe = new Image();
+      probe.onload = () => done('loaded');
+      probe.onerror = () => done('missing');
+      setTimeout(() => done('pending'), WAIT);
+      probe.src = url;
+    })));
+    [...asked].forEach(([url, places], i) => {
+      if (answers[i] === 'pending') { defer(places[0].el, `a picture was still loading after ${WAIT / 1000} s`); return; }
+      checked.pictures += places.length;
+      if (answers[i] === 'missing') miss(places[0].el, places[0].via, label(url), places.length);
+    });
+
+    for (const m of missing.values()) {
+      const places = `(${m.count} place${m.count === 1 ? '' : 's'})`;
+      add('picture-missing', 'ERROR', m.el,
+        `shows a picture that did not load: ${m.url} ${places} — the address names no file, an empty file or one the browser cannot draw; correct the address or add the file`,
+        { via: m.via, url: m.url, count: m.count });
+    }
+    if (lazy) manual.push(`${lazy} lazy picture(s) outside the frame were never asked for by the browser, so whether they load was not judged.`);
+    if (away) manual.push(`${away} picture(s) from another origin are shown as a background or inside an SVG: whether they loaded cannot be asked without a second request there, so they were not judged.`);
+    manual.push('A picture is judged only on having loaded (an <img>, the source a <picture> or srcset chose, an SVG <image>, a background-image): whether it is the right picture, sharp enough or well cropped is not judged, and an <img> with no address, a mask, a border image, a list marker, a background that holds an image-set(), a blob: background, a pseudo-element\'s background, the background of the <html> element, a <video> poster and what a canvas draws are not read.');
   }
 
   manual.push('This audit checks box fit, authored insets, cut-off words and overlapping controls from live geometry; optical centring, contrast, interaction states and motion are not judged here.');

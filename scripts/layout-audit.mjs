@@ -15,8 +15,9 @@
 // Exit codes (CONTRACT.md): 0 pass · 1 layout finding (an ERROR, or a WARN under --strict)
 //   · 2 setup/usage error (bad args, unparseable lock, render output missing)
 //   · 6 INCONCLUSIVE — the audit could not judge: an element's geometry was still animating when
-//     the page was measured, or the page offered nothing to measure. Not a pass, not a finding:
-//     settle the page (or declare what to audit) and render again. A real finding beats this code.
+//     the page was measured, a picture from another origin did not arrive, or the page offered
+//     nothing to measure. Not a pass, not a finding: settle the page (or declare what to audit)
+//     and render again. A real finding beats this code.
 
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -110,8 +111,8 @@ async function main() {
     if (inconclusive) hadInconclusive = true;
 
     const reasons = [];
-    if (dump.deferred.length) reasons.push(`${dump.deferred.length} element(s) were animating when measured: ${dump.deferred.join('; ')}`);
-    if (checkedCount === 0) reasons.push('nothing to measure: no control, padded container, text, declared pane, list or icon group was found');
+    if (dump.deferred.length) reasons.push(`${dump.deferred.length} element(s) could not be judged when the page was measured: ${dump.deferred.join('; ')}`);
+    if (checkedCount === 0) reasons.push('nothing to measure: no control, padded container, text, declared pane, list, icon group or picture was found');
 
     const report = {
       screen: screen.id,

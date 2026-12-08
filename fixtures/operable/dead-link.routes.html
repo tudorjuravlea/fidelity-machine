@@ -1,0 +1,10 @@
+<!DOCTYPE html><html lang="en" data-render-ready><head><meta charset="utf-8"><title>operable fixture</title><style>body{margin:24px;font:14px/20px Arial,sans-serif;color:#222;background:#fff}p,nav{margin:12px 0}</style></head><body>
+<p>Open <a id="to-home" href="#">home</a>, <a id="to-settings" href="#/settings">settings</a> or <a id="to-billing" href="#billing">billing</a> here.</p>
+<p>But <a id="to-nothing" href="javascript:void(0)">this one</a> and <a id="to-empty" href="">this one</a> are no route.</p>
+<main id="view">Home</main>
+<!-- ?on=<event> names what the page's router listens for on the window (hashchange when not said); ?on=none: no router; ?at=document puts the listener where those events never arrive. -->
+<script>
+const asked = new URLSearchParams(location.search);
+(asked.get('at') === 'document' ? document : window).addEventListener(asked.get('on') ?? 'hashchange', () => { document.getElementById('view').textContent = location.hash; });
+</script>
+</body></html>

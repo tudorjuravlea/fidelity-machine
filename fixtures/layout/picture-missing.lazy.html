@@ -1,0 +1,10 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>layout fixture</title><style>body{margin:24px;font:14px/20px Arial,sans-serif;color:#222;background:#fff}img{display:block;margin:8px 0}.out{position:absolute;margin:0}</style></head><body>
+<p>One lazy picture in view, and five far outside the frame that the browser has not asked for: two below, one to the right, one to the left, one above.</p>
+<img id="near" loading="lazy" src="../golden/reference/home.png" width="40" height="40" alt="Logo">
+<img id="far-right" class="out" style="left:20000px;top:40px" loading="lazy" src="pictures/no-such-right.png" width="40" height="40" alt="Next slide">
+<img id="far-left" class="out" style="left:-20000px;top:40px" loading="lazy" src="pictures/no-such-left.png" width="40" height="40" alt="Previous slide">
+<img id="far-up" class="out" style="left:40px;top:-20000px" loading="lazy" src="pictures/no-such-up.png" width="40" height="40" alt="Header mark">
+<div style="height:20000px"></div>
+<img id="far" loading="lazy" src="../golden/reference/home.png" width="40" height="40" alt="Footer mark">
+<img id="far-wrong" loading="lazy" src="pictures/no-such-lazy.png" width="40" height="40" alt="Footer photo">
+</body></html>

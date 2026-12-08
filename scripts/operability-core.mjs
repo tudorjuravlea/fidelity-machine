@@ -37,6 +37,13 @@
 //                                  aria-activedescendant / aria-errormessage names an id that is not
 //                                  in the document (aria-controls on a collapsed trigger is allowed)
 //                           WARN   the same for aria-describedby and aria-details
+//                           ERROR  a link to a place on its own page (href="#x") where no element has
+//                                  that id and no <a> that name ("#top" is the browser's own), on
+//                                  a page with no router; a fragment shaped like a route (one with
+//                                  / ! ? or =) is no id and says nothing
+//   dead-link               ERROR  a link that leads nowhere: href="#", an empty href, a javascript:
+//                                  href that runs nothing (void 0), or a relative address ending in
+//                                  .html, .htm or .pdf that names no file in the lock's folder
 //   missing-state           ERROR  an explicit role whose pattern cannot work without a state it
 //                                  does not carry (switch/checkbox/radio: aria-checked,
 //                                  combobox: aria-expanded, slider: aria-valuenow)
@@ -53,8 +60,26 @@
 // closes, what a screen reader announces, colour contrast, and any state but the one rendered.
 // Listeners attached by delegation (one listener on a root for many children) are not attributed
 // to the children; the audit under-reports there, it does not guess.
+//
+// A link is judged by its address, never by pressing it, and only where the address alone proves
+// it leads nowhere. A false ERROR on a page that works is worse than a dead link missed, so:
+//   - a link with a click listener of its own is a button written as a link: whatever its href, a
+//     script answers it, and it is quiet;
+//   - a link with none, under a container, a document or a window that listens for clicks, may or
+//     may not be answered by that listener: it is not judged, and manual[] counts it;
+//   - on a page whose window listens for hashchange or popstate, "#" and "#anything" are addresses
+//     for its router: not judged, counted in manual[];
+//   - a file is read only for a relative address in plain letters that ends in .html, .htm or .pdf
+//     and stays inside the lock's folder, and its name is compared letter for letter, whatever the
+//     disk does with capitals. A path from the root, a path with no extension and a folder are a
+//     server's business; a file outside the folder is not read.
+// A link the page says is a button (role="button") or switched off (aria-disabled), and a link that
+// is not rendered, is not a link to judge; a link over http(s) is not followed.
 
+import { existsSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 
 // A focus indicator has to be seen: this many viewport pixels (CSS px at dpr 1) must change. A
@@ -130,6 +155,7 @@ const MANUAL = [
   'click listeners attached by delegation on a container are not attributed to its children',
   'a text caret is not counted as a focus indicator: it is hidden so that two runs photograph the same page',
   'content inside a shadow root or an iframe is not audited',
+  'a link is judged by its address and never pressed: a place on its own page against the ids in the document, a relative .html, .htm or .pdf address against the files in the lock\'s folder; a link over http(s), a path from the root, a path with no extension, a file outside the folder and a fragment shaped like a route are not followed, and what a script does with a click is not tried',
 ];
 
 function judgeOperability(facts) {
@@ -188,6 +214,29 @@ function judgeOperability(facts) {
     add('broken-reference', REFERENCE_WARN.includes(ref.attr) ? 'WARN' : 'ERROR', ref.desc,
       `points at an id that is not in the document: ${ref.attr}="${ref.id}". Render the element it names, or drop the reference`,
       { attr: ref.attr, id: ref.id });
+  }
+
+  // Links, by their address (the decisions are in the header). A file link is a finding only
+  // when the folder was read and the file is not in it.
+  const routed = [];
+  const under = [];
+  let unread = 0;
+  for (const link of facts.links ?? []) {
+    if (link.kind === 'file' && link.missing !== true) { if (link.missing === undefined) unread++; continue; }
+    if (link.handled) continue;
+    if (facts.routes && (link.kind === 'fragment' || link.href === '#')) { routed.push(link); continue; }
+    if (link.above) { under.push(link); continue; }
+    if (link.kind === 'fragment') {
+      add('broken-reference', 'ERROR', link.desc,
+        `points at an id that is not in the document: href="${link.href}". Render the element it names, or point the link at one that is there`,
+        { attr: 'href', id: link.id });
+    } else {
+      add('dead-link', 'ERROR', link.desc,
+        link.kind === 'file'
+          ? `names a file that is not in the lock's folder: href="${link.href}". Make the page it names, or point the link at one that exists (names are compared letter for letter)`
+          : `has href="${link.href}" and no click listener: it is announced as a link and leads nowhere. Give it the address it leads to; make it a <button> if it acts on this page; a picture of a link takes data-operable-ignore`,
+        { href: link.href, kind: link.kind });
+    }
   }
 
   let focusJudged = 0;
@@ -307,10 +356,13 @@ function judgeOperability(facts) {
       ...(facts.targets ? [] : [MANUAL_NO_TARGETS]),
       facts.dialogs ? MANUAL_DIALOGS : MANUAL_NO_DIALOGS,
       ...(facts.contrast?.offscreen ? [`${facts.contrast.offscreen} text(s) are painted outside the frame that was rendered and were not judged for contrast`] : []),
+      ...(routed.length ? [`${routed.length} same-page link(s) name no element and the page's window listens for hashchange or popstate: they were read as addresses for a router and not judged`] : []),
+      ...(under.length ? [`${under.length} link(s) that lead nowhere by their address sit under a click listener (the first: ${under[0].desc}, under ${under[0].above}): whether that listener answers them was not judged`] : []),
+      ...(unread ? [`${unread} link(s) to a file were not read: no lock folder was given, or the file is outside it`] : []),
       ...MANUAL,
     ],
     checked: {
-      controls: facts.controls.length, groups: groups.length, references: facts.referenceCount, tabStops: facts.walk.stops, focusJudged,
+      controls: facts.controls.length, groups: groups.length, references: facts.referenceCount, links: facts.linkCount ?? 0, linksNotJudged: { listener: under.length, router: routed.length, file: unread }, tabStops: facts.walk.stops, focusJudged,
       patterns: facts.patterns?.results.length ?? 0,
       clicks: facts.clicks?.results.length ?? 0,
       texts: textsJudged, textStates: statesJudged,
@@ -338,11 +390,27 @@ function countChangedPixels(a, b, tolerance = FOCUS_TOLERANCE) {
 function probeClickListeners() {
   const clicked = new WeakSet();
   const original = EventTarget.prototype.addEventListener;
+  // What the document or the window listens for reaches every element: a click listener there may
+  // answer any link, and a hashchange or popstate listener on the window is a router, for which a
+  // fragment is an address. The driver's own helpers listen for clicks on the window too, from the
+  // first selector wait or style tag (MEASURED: counted, every page looked as if its document
+  // answered clicks). They are evaluated into the page, not loaded by it, so no frame under them
+  // names a source; a listener the page registers has a frame that does. With no stack to read,
+  // the listener is taken to be the page's. Where this misattributes: a page listener registered
+  // from code that names no source (a string timer, new Function, a script in a data: address, a
+  // stack cut to one frame) is read as the driver's, and the links under it are judged.
+  const page = { click: false, routes: false };
+  const byPage = () => {
+    const frames = String(new Error().stack ?? '').split('\n').filter((line) => /^\s*at /.test(line));
+    return frames.length === 0 || frames.some((line) => !['', '<anonymous>'].includes(line.match(/([^\s()]*):\d+:\d+\)?\s*$/)?.[1] ?? ''));
+  };
   EventTarget.prototype.addEventListener = function addEventListener(type, ...rest) {
     if (type === 'click' && this instanceof Element) clicked.add(this);
+    else if ((type === 'click' ? this === document || this === window : (type === 'hashchange' || type === 'popstate') && this === window) && byPage()) page[type === 'click' ? 'click' : 'routes'] = true;
     return original.call(this, type, ...rest);
   };
   window.__operabilityClicked = clicked;
+  window.__operabilityPage = page;
 }
 
 // page.evaluate: tags every control with data-operable-n and returns its facts. Self-contained.
@@ -434,6 +502,47 @@ function collectControls({ controlRoles, groupRoles }) {
   const references = [];
   let referenceCount = 0;
 
+  // Links, read by their address. Only the ones that may lead nowhere are returned: a placeholder,
+  // a plain fragment that names nothing here, and a relative link to a document file (the folder
+  // is read outside the page).
+  const pageListens = window.__operabilityPage ?? { click: false, routes: false };
+  const listens = (el) => clicked.has(el) || typeof el.onclick === 'function';
+  const listenerAbove = (el) => {
+    for (let a = el.parentElement; a; a = a.parentElement) if (listens(a)) return describe(a).split(' "')[0];
+    return pageListens.click || typeof document.onclick === 'function' || typeof window.onclick === 'function' ? 'the document' : null;
+  };
+  const here = location.href.split('#')[0];
+  // A javascript: address that runs nothing, with its spaces and semicolons taken out.
+  const RUNS_NOTHING = ['', 'void0', 'void(0)'];
+  // A relative address in plain letters that ends in a document's extension. Anything else (a
+  // scheme, a path from the root or from another host, a percent-escape, a letter a disk may
+  // store in two forms) is not read.
+  const DOCUMENT_FILE = /^[\w.~-][\w.~/-]*\.(?:html?|pdf)$/i;
+  const links = [];
+  let linkCount = 0;
+  const readLink = (el) => {
+    const raw = el.getAttribute('href').trim();
+    const suspect = (kind, more) => links.push({ desc: describe(el), kind, href: raw, handled: listens(el), above: listenerAbove(el), ...more });
+    linkCount++;
+    if (el.protocol === 'javascript:') {
+      if (RUNS_NOTHING.includes(raw.slice('javascript:'.length).replace(/[;\s]/g, ''))) suspect('placeholder');
+      return;
+    }
+    if (el.href.split('#')[0] !== here) {
+      if (el.protocol === 'file:' && DOCUMENT_FILE.test(raw.split(/[?#]/)[0])) suspect('file', { url: el.href });
+      return;
+    }
+    if (raw === '' || raw === '#') { suspect('placeholder'); return; }
+    const id = el.hash.slice(1);
+    if (!id || /[/!?=]/.test(id)) return;   // this page itself, or an address for a router: no id
+    referenceCount++;
+    let decoded = id;
+    try { decoded = decodeURIComponent(id); } catch { /* judged as written */ }
+    const target = document.getElementById(id) ?? document.getElementById(decoded)
+      ?? [...document.getElementsByName(decoded)].find((named) => named.tagName === 'A');
+    if (!target && decoded.toLowerCase() !== 'top') suspect('fragment', { id });
+  };
+
   for (const el of document.querySelectorAll('body *')) {
     if (ignored(el)) continue;
 
@@ -450,6 +559,7 @@ function collectControls({ controlRoles, groupRoles }) {
     }
 
     const role = roleOf(el);
+    if (el.matches('a[href]') && el instanceof HTMLElement && (role === null || role === 'link') && el.getAttribute('aria-disabled') !== 'true' && rendered(el)) readLink(el);
     if (groupRoles.includes(role) && rendered(el)) {
       el.setAttribute('data-operable-g', String(groups.length));
       groups.push({ g: groups.length, desc: describe(el), role, name: null, exposed: false });
@@ -475,7 +585,7 @@ function collectControls({ controlRoles, groupRoles }) {
       isLabel: !!el.closest('label') || (!!el.id && labelling.has(el.id)),
     });
   }
-  return { controls, groups, references, referenceCount };
+  return { controls, groups, references, referenceCount, links, linkCount, routes: pageListens.routes || typeof window.onhashchange === 'function' || typeof window.onpopstate === 'function' };
 }
 
 // page.evaluate, after the kit was evaluated in the page: finds every rendered widget the borrowed
@@ -1105,17 +1215,40 @@ async function driveDialogs(page, maxDialogs) {
   return { results, skipped };
 }
 
+// Is `file` in `root`, each name of its path letter for letter? null when the path leaves the
+// folder: that file is not read. A disk that folds capitals says a file is there under any
+// spelling, so each name is looked up in its folder's own listing.
+function inFolder(root, file) {
+  if (!file.startsWith(root + path.sep)) return null;
+  if (!existsSync(file)) return false;
+  let folder = root;
+  for (const name of file.slice(root.length + 1).split(path.sep)) {
+    if (!readdirSync(folder).includes(name)) return false;
+    folder = path.join(folder, name);
+  }
+  return true;
+}
+
 // The page must already be loaded and settled, and `probeClickListeners` must have been installed
 // with addInitScript before it loaded (without it, only inline onclick handlers are seen).
 // `patterns: false` skips the key-driving pass (the borrowed checker), for a page that is still markup.
 // `clicks` (the click pass on two-state toggles) follows `patterns` unless it is set on its own.
 // `contrast: false` leaves the contrast pass out; `motion: false` the reduced-motion pass;
 // `targets: false` the target-size pass. `dialogs` (opening each declared dialog) follows `patterns`.
-async function auditPage(page, { maxStops = DEFAULT_MAX_STOPS, patterns = true, clicks = patterns, dialogs = patterns, maxDialogs = DEFAULT_MAX_DIALOGS, contrast = true, motion = true, targets = true, maxWidgets = DEFAULT_MAX_WIDGETS, maxClicks = DEFAULT_MAX_CLICKS, maxStates = DEFAULT_MAX_STATES } = {}) {
+// `root` is the lock's folder: a link to a file is read against it, and without it no file is read.
+async function auditPage(page, { root = null, maxStops = DEFAULT_MAX_STOPS, patterns = true, clicks = patterns, dialogs = patterns, maxDialogs = DEFAULT_MAX_DIALOGS, contrast = true, motion = true, targets = true, maxWidgets = DEFAULT_MAX_WIDGETS, maxClicks = DEFAULT_MAX_CLICKS, maxStates = DEFAULT_MAX_STATES } = {}) {
   const style = await page.addStyleTag({
     content: '*, *::before, *::after { caret-color: transparent !important; transition-duration: 0s !important; transition-delay: 0s !important; animation-play-state: paused !important; }',
   });
   const facts = await page.evaluate(collectControls, { controlRoles: CONTROL_ROLES, groupRoles: GROUP_ROLES });
+  for (const link of facts.links) {
+    if (link.kind !== 'file' || root === null) continue;
+    // An address that names another machine is no path here, and "sub//in.html" is "sub/in.html".
+    let file;
+    try { file = path.normalize(fileURLToPath(link.url)); } catch { continue; }
+    const found = inFolder(path.resolve(root), file);
+    if (found !== null) link.missing = !found;
+  }
   try {
     try {
       await readNames(page, facts);

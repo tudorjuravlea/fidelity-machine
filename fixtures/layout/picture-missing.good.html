@@ -1,0 +1,18 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>layout fixture</title><style>body{margin:24px;font:14px/20px Arial,sans-serif;color:#222;background:#fff}img,svg,div{display:block;margin:8px 0}</style></head><body>
+<p>Every picture here arrived, or was never meant to be shown, or is not this rule's to judge.</p>
+<img id="png" src="../golden/reference/home.png" width="40" height="40" alt="Logo">
+<img id="bare-svg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%230f5132'/%3E%3C/svg%3E" alt="">
+<picture><source srcset="../golden/reference/home.png" media="(min-width: 100px)"><img id="choice" src="pictures/no-such-fallback.png" width="40" height="40" alt="Logo"></picture>
+<img id="inline" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='8' height='8' fill='%230f5132'/%3E%3C/svg%3E" width="40" height="40" alt="">
+<svg width="40" height="40" viewBox="0 0 40 40"><image id="vector" href="../golden/reference/home.png" width="40" height="40"/><image id="vector-off" href="pictures/no-such-off.png" width="40" height="40" style="display:none"/><image id="vector-empty" width="40" height="40"/></svg>
+<div id="backdrop" style="width:120px;height:80px;background-image:linear-gradient(#0f5132,#222),url(../golden/reference/home.png)"></div>
+<div id="gradient" style="width:120px;height:20px;background-image:linear-gradient(#0f5132,#222)"></div>
+<div id="hidden" style="display:none"><img src="pictures/no-such-hidden.png" alt=""><div style="background-image:url(pictures/no-such-hidden-bg.png)"></div></div>
+<img id="unseen" src="pictures/no-such-unseen.png" width="40" height="40" alt="" style="visibility:hidden">
+<div data-layout-ignore><img id="ignored" src="pictures/no-such-ignored.png" width="40" height="40" alt="A picture somebody else owns"></div>
+<!-- No address at all: a script may fill it in later (a lazy-loading library works this way). Not a picture that failed. -->
+<img id="no-source" width="40" height="40" alt="Avatar" data-src="pictures/no-such-later.png">
+<img id="empty-source" src="" width="40" height="40" alt="Avatar">
+<!-- A set of candidates: which one the browser took is not read. -->
+<div id="candidates" style="width:60px;height:20px;background-image:image-set(url(pictures/no-such-candidate.png) 1x)"></div>
+</body></html>

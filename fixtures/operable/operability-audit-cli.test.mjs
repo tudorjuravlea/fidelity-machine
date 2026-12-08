@@ -16,9 +16,11 @@ const CLI = path.join(HERE, '..', '..', 'scripts', 'operability-audit.mjs');
 const fixture = (name) => pathToFileURL(path.join(HERE, name)).href;
 const screen = (id, url) => ({ id, mode: 'B2', url, captureWidth: 720, captureHeight: 640, dpr: 1, colorScheme: 'light' });
 
-function run(screens, extra = []) {
+// `beside` names fixture pages to copy into the lock's own folder, for a screen addressed from there.
+function run(screens, extra = [], beside = []) {
   const dir = mkdtempSync(path.join(tmpdir(), 'operability-audit-'));
   const lockPath = path.join(dir, 'design-lock.json');
+  for (const name of beside) cpSync(path.join(HERE, name), path.join(dir, name));
   writeFileSync(lockPath, JSON.stringify({ name: 'fixture', screens }));
   const r = spawnSync(process.execPath, [CLI, '--lock', lockPath, ...extra], { encoding: 'utf8' });
   const reports = {};
@@ -38,6 +40,8 @@ test('a clean page passes: exit 0, status pass, a report with what was checked a
   assert.equal(r.reports.home.checked.controls, 2);
   assert.ok(r.reports.home.manual.length > 0);
   assert.match(r.stdout, /operable home: PASS/);
+  assert.doesNotMatch(r.stdout, /links not judged/);
+  assert.equal(r.reports.home.summary.linksNotJudged, 0);
 });
 
 test('an ERROR finding fails: exit 1 and the finding line on stdout', () => {
@@ -86,6 +90,42 @@ test('a listener added by script is seen from the command line too (the probe is
   const r = run([screen('home', fixture('click-without-keyboard.bad.html'))]);
   assert.equal(r.status, 1);
   assert.match(r.stdout, /ERROR click-without-keyboard: div#js\.card "Transfer money"/);
+});
+
+test('a link that leads nowhere fails from the command line: the command\'s own wait for the page does not hide it', () => {
+  const r = run([screen('home', fixture('dead-link.bad.html'))]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /ERROR dead-link: a#hash "pricing" has href="#" and no click listener/);
+  assert.match(r.stdout, /ERROR broken-reference: a#frag "the details" points at an id that is not in the document: href="#missing"/);
+  assert.equal(r.reports.home.checked.links, 14);
+  assert.deepEqual(r.reports.home.deferred, []);
+  assert.doesNotMatch(r.stdout, /names a file/, 'the page is not in this lock\'s folder, so no file beside it is read');
+  assert.match(r.stdout, /manual: 2 link\(s\) to a file were not read/);
+});
+
+test('a link to a file is read against the lock\'s folder: a page beside the lock, a file that is not', () => {
+  const r = run([screen('home', 'dead-link.bad.html')], [], ['dead-link.bad.html']);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /ERROR dead-link: a#file "the settings" names a file that is not in the lock's folder: href="no-such-screen\.html"/);
+  assert.doesNotMatch(r.stdout, /were not read/);
+});
+
+test('links under a click listener the page put on its document are not judged and do not stop the run: exit 0, the links counted', () => {
+  const r = run([screen('home', fixture('dead-link.document.html'))]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.reports.home.status, 'pass');
+  assert.match(r.stdout, /manual: 3 link\(s\) that lead nowhere by their address sit under a click listener \(the first: a#one "one", under the document\)/);
+  assert.match(r.stdout, /operable home: PASS — .*; links not judged: 3 of 3 \(3 under a click listener\)$/m, 'a pass with the link rule off says so on its own line');
+  assert.equal(r.reports.home.summary.linksNotJudged, 3);
+});
+
+test('a page with a router, from the command line: its routes are counted, and what is no route still fails', () => {
+  const r = run([screen('home', `${fixture('dead-link.routes.html')}?on=popstate`)]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.deepEqual(r.reports.home.findings.map((f) => f.element.match(/#[\w-]+/)[0]).sort(), ['#to-empty', '#to-nothing']);
+  assert.match(r.stdout, /manual: 2 same-page link\(s\) name no element and the page's window listens for hashchange or popstate/);
+  assert.match(r.stdout, /operable home: FAIL — .*; links not judged: 2 of \d+ \(2 read as addresses for a router\)$/m);
+  assert.equal(r.reports.home.summary.linksNotJudged, 2);
 });
 
 test('several screens: each gets its report, one failure fails the run, --screen narrows it', () => {

@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="en" data-render-ready><head><meta charset="utf-8"><title>operable fixture</title><style>body{margin:24px;font:14px/20px Arial,sans-serif;color:#222;background:#fff}p,nav{margin:12px 0}</style></head><body>
+<p>Open <a id="one" href="#">one</a>, <a id="two" href="javascript:void(0)">two</a> or <a id="three" href="#gone">three</a> here.</p>
+<!-- ?on=window puts the listener on the window (the document when not said); ?stack=0 leaves the page with no stack to read. -->
+<script>
+const asked = new URLSearchParams(location.search);
+if (asked.get('stack') === '0') Error.stackTraceLimit = 0;
+(asked.get('on') === 'window' ? window : document).addEventListener('click', (e) => { if (e.target.closest('a')) e.preventDefault(); });
+</script>
+</body></html>

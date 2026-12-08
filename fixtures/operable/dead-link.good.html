@@ -1,0 +1,23 @@
+<!DOCTYPE html><html lang="en" data-render-ready><head><meta charset="utf-8"><title>operable fixture</title><style>body{margin:24px;font:14px/20px Arial,sans-serif;color:#222;background:#fff}p,nav{margin:12px 0}</style></head><body>
+<p>First, <a href="#main">skip to the content</a> of this page.</p>
+<p>You are on <a href="dead-link.good.html" aria-current="page">this page</a> now.</p>
+<p>Go <a href="#top">back to top</a> or <a href="#TOP">all the way up</a> again.</p>
+<p>Read the <a href="#legacy">older notes</a>, kept under a named anchor.</p>
+<p>Read about the <a href="#caf%C3%A9">café</a> too, the <a id="percent" href="#a%20b">id written with a percent sign</a> and the <a href="#100%">one that is no escape at all</a>.</p>
+<p>Or <a id="own" href="#">open the menu</a>, which a script answers.</p>
+<p>Or <a href="#" onclick="return false">close it</a>, with an inline handler.</p>
+<p>Or <a id="tab" href="#panel-two" onclick="return false">show the second panel</a>, which a script answers.</p>
+<p>Or <a href="javascript:history.back()">go back</a> one step.</p>
+<p>See <a href="no-controls.html">another screen</a>, <a href="no-controls.html#anywhere">a place on it</a> or <a href="no-controls.html?from=here#there">the same with a question</a>.</p>
+<p>Write to <a href="mailto:hello@example.com">the team</a> or visit <a href="https://example.com/">the site</a>.</p>
+<p>Not yet: <a href="#" aria-disabled="true">export</a> is switched off.</p>
+<p>And <a href="#" role="button">this one</a> says it is a button.</p>
+<p>Addresses only a router could answer: <a id="r-slash" href="#/settings">settings</a>, <a id="r-bang" href="#!about">about</a>, <a id="r-equals" href="#tab=2">second tab</a>, <a id="r-question" href="#?search">a search</a>, <a id="r-text" href="#:~:text=content">a phrase</a>.</p>
+<p>This page <a id="other-view" href="?view=2#nowhere">seen another way</a> is another address.</p>
+<p>Addresses only a server could answer: <a id="s-root" href="/pricing">pricing</a>, <a id="s-root-file" href="/no-such.html">from the root</a>, <a id="s-bare" href="about">about</a>, <a id="s-folder" href="about/">about, as a folder</a>, <a id="s-ext" href="no-such.php">a script</a>, <a id="s-host" href="//files.example.invalid/no-such.html">a file on another machine</a>.</p>
+<p>Files outside this folder: <a id="up-there" href="../golden/screen-home.html">one that is there</a>, <a id="up-gone" href="../../../../../../../../../../../../no-such-folder/page.html">one that is not, far enough up to leave any folder a lock sits in</a>.</p>
+<p>A name beyond plain letters: <a id="accent" href="caf%C3%A9-nowhere.html">the café page</a>.</p>
+<p hidden>Not shown: <a id="unseen" href="#">a placeholder</a>, <a id="unseen-frag" href="#gone">a place</a>.</p>
+<main id="main"><p>The content.</p><a name="legacy"></a><p id="café">Coffee.</p><p id="a%20b">Tea.</p><p id="100%">Water.</p></main>
+<script>document.getElementById('own').addEventListener('click', (e) => e.preventDefault());</script>
+</body></html>
