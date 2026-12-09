@@ -86,6 +86,7 @@ jobs:
       - run: node scripts/mutation-run.mjs fixtures/lint/fixture-file-types.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/lint/token-scales.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/capture/token-scales.mutations.mjs
+      - run: node scripts/mutation-run.mjs fixtures/capture/capture-url.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/lint/token-scales-schema.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/layout/layout-rules.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/layout/mirror.mutations.mjs

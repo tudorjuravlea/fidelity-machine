@@ -369,6 +369,44 @@ and placing it at identity, or accept the residual and record it in the report. 
 a non-zero diff on a correctly-extracted asset as a wrong-region extraction; check the
 container's computed transform and scale first.
 
+## Live-page tokens → capture-url.mjs (rung 3)
+
+When the source of truth is a page that is already live and you have no codebase, read what
+it declares before you read anything off a screenshot:
+
+    node scripts/capture-url.mjs --url <address> --out <project>/capture.json
+    node scripts/capture-figma.mjs --input <project>/capture.json --out <project>/design-lock.json [--merge]
+
+The first command opens that one page, keeps the stylesheets it loaded, and reads them with
+the same reader as `capture-code.mjs`: the same families, the same lists, the same
+`codeCapture`. Then it asks the page. A key is carried only when the root element computes
+the declared value; every other one is in `urlCapture.live.disagreed` with both values. Read
+that list: a long one usually means the stylesheet declares a value twice (a fallback and a
+value under `@supports`), a script sets the theme, or the tokens live under a class the root
+does not carry on this page.
+
+`--carry-live` helps with the first reason and no other: where the text declares a fallback
+for the root and then a newer notation for the root under an `@supports` the browser meets, and
+the page computes the newer one, it takes the newer one. A value kept under a class or an attribute (a
+theme), a dark value, and a value the text does not declare for the root stay in the list, and
+are yours to read from the text. It does not check that the
+newer notation comes after its fallback: read `fromPage` before you trust a value on a page
+that shows a theme. Every value it takes is in `urlCapture.live.fromPage` and is
+counted on the terminal: say that count, and name the keys, to whoever asked for the capture.
+Such a value is one the reader of text would not have chosen by itself; give it
+the tier Measured from a live page, not the tier of a declared token.
+
+What comes back is the declared half of a system, proved against the page. It is not the
+whole system:
+
+- A site that declares no custom properties gives exit 6. Its colours, type and spacing are
+  then yours to read from the rendered page (next section), at the same rung, and you say so.
+- Roles are not named for you. A scale (`--color-blue-500`) is carried as a scale; which step
+  is the primary action is a decision, recorded in `decisions[]`.
+- The page is held to the host you named. If it redirects to another host the run stops with
+  exit 5 and names it; run again with that address if that is the page you meant.
+- One page, signed out, at one size. A token another page of the product declares is not here.
+
 ## Live-product reference capture (rung 3)
 
 Adapted from the stitched full-page capture method in Skills by Meng To (MIT,
@@ -416,7 +454,7 @@ trusts it.
 |---|---|---|
 | 1 | Design system / Figma variables (MCP capture) | as-is — this whole document |
 | 2 | Codebase | lift EXACT values from token/theme files + 2–3 real components; never redraw from memory. `scripts/capture-code.mjs` reads the declared tokens for you (§Codebase tokens); the components are still yours to read |
-| 3 | Live product | screenshot the URL at a known viewport |
+| 3 | Live product | screenshot the URL at a known viewport. `scripts/capture-url.mjs` reads the tokens the page declares and keeps the ones the page agrees with (§Live-page tokens); what it paints is still yours to read |
 | 4 | Brand assets / marketing | extract palette, type, mood |
 | 5 | Competitor reference | demand URL or screenshot — never fuzzy training-data impressions |
 | 6 | Known-systems fallback | declared to the user as a starting point, never final |

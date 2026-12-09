@@ -47,6 +47,22 @@ The network is reached only here, each on an explicit command:
   frame, a script or any other request inside a local page may come from any host and runs with
   the sandbox off. `render.mjs` records those requests, or refuses them in offline mode;
   `operability-audit.mjs` does neither.
+- `scripts/capture-url.mjs` opens the one address you name with `--url`, by the same launch
+  rule (a page that is not local gets the sandbox, or `--accept-no-sandbox`, or is not opened),
+  in a fresh profile: no cookie, no stored data, no service worker, no download, no permission.
+  The page's main frame is held to the host of that address: a redirect or a script that names
+  another host ends the run with exit 5 before the request is sent, and nothing is written.
+  The one exception: a window the page opens on another host is seen as it asks, so that one
+  request is made before the run ends. The page's scripts run, in the sandbox; what the script
+  asks of the page it asks where those scripts cannot answer for the browser, and what the page
+  or the browser says reaches your terminal as one line with no control characters. A page
+  cannot hold the run past `--timeout` and five seconds.
+  What the page itself takes from other hosts (stylesheets, scripts, pictures, frames) is
+  loaded, as in any browser, and each host is listed in the bundle. The address is written to
+  the bundle as origin and path only; the script never writes a query, and an address holding a
+  password is refused and not printed back. A page that copies its own address into a
+  stylesheet value puts it in the bundle itself, so do not name an address whose query is a
+  secret. Name only an address you would open in your own browser signed out.
 - `scripts/motion.mjs serve` opens a loopback-only server for live presentation; the stage's
   take recorder posts to that server and nowhere else (`runtime/motion/stage.js`). It hands out
   only the file types in its own table (pages, styles, scripts, JSON, text, PDF, pictures, fonts,
@@ -74,6 +90,11 @@ The network is reached only here, each on an explicit command:
   no symlink under the root, and a test scans its source for the spellings that load or run
   code, reach the network or read the environment. That scan is a list of spellings, not a
   proof.
+- `scripts/capture-url.mjs` writes one file, the bundle at `--out`, and removes a file already
+  there before it opens the page. The bundle is written once, to a name nothing is at: a link
+  or a file put there during the run is left as it is and the run ends with exit 2. A link on
+  the way to the folder is followed. The stylesheets it read are held in
+  a folder of the system's temporary directory for the length of the run and removed after.
 - `scripts/capture-figma.mjs` refuses a lock, with exit 2 and before it writes a file or makes
   a folder, when the lock holds a token value or slot name that could end its declaration in
   `tokens.css` or open markup (other scripts inline that file into a page), a token family or

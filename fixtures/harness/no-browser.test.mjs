@@ -27,6 +27,8 @@ const INVOKE = {
   'render.mjs': (golden) => ['--lock', path.join(golden, 'design-lock.json'), '--screen', 'home'],
   'operability-audit.mjs': (golden) => ['--lock', path.join(golden, 'design-lock.json'), '--screen', 'home'],
   'motion.mjs': () => ['check', '--lock', path.join(ENGINE, 'fixtures', 'motion', 'design-lock.json'), '--id', 'continuity-jump'],
+  // an address nothing answers at: the browser is asked for before any page is, and here it never starts
+  'capture-url.mjs': (golden) => ['--url', 'https://capture.invalid/', '--out', path.join(golden, 'capture.json')],
 };
 // Loads the browser package only on a path this test cannot reach, each with the reason.
 const NOT_DRIVEN = {

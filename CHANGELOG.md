@@ -5,6 +5,40 @@ lock-impacting changes are classified per CONTRACT.md §Change classes.
 
 ## Unreleased
 
+### Added
+- **`capture-url.mjs` reads the design tokens a live page declares, and carries only the ones
+  the page itself agrees with** (rung 3 of the capture ladder gets a script for declared
+  values). `node scripts/capture-url.mjs --url <address> --out <capture.json>` opens the one
+  page named, keeps the stylesheets its main frame loaded and its `<style>` elements, and hands
+  those texts to `capture-code.mjs`, so one reader and one set of rules decide what a declared
+  token is. Then it asks the page: for every key the text gave, the root element's computed
+  value must be the declared one, a dark colour with the page told to prefer dark. A value the
+  page computes otherwise is listed with both values and not carried. Measured on a public
+  site whose stylesheet declares each colour twice, a hex and, under `@supports`, a `lab()`
+  value: the text alone gave the hex for 286 keys and the page used the other; none was
+  carried. The page is held to the host it was named by: the browser holds every document
+  request, each hop of a redirect included, and one that names another host ends the run with
+  exit 5 before it is sent. A page that is not local is opened sandboxed or not at all
+  (`launch-core.mjs`). The address is recorded as origin and path, never with its query. What
+  `--carry-live` is the one way past that rule: where the text declares a fallback for the
+  root and a newer notation for the root under an `@supports` the browser meets, and the
+  page computes the newer one, it is taken, listed in `urlCapture.live.fromPage` and counted
+  on the terminal. It takes nothing the text declares under a class or an attribute, no dark
+  key and nothing declared under any other rule (CONTRACT.md names the one limit left): six
+  review rounds showed wider forms of the flag filling one theme with
+  another and carrying one frame of an animation.
+  A review that attacked the first
+  version held the host guard and broke what was around it; each is now a test: a page could
+  keep the run past its timeout (a busy loop, a stylesheet that never ends), end it with exit
+  1 and a stack trace (dialogs without end), put terminal control characters on the terminal,
+  answer the live check itself by replacing `getComputedStyle`, and make a move to another
+  page of its own host an error on some runs and not others. The script now asks the page in
+  a script world of its own, holds the clock outside the page, reads the document that is
+  there at the end, and writes the bundle only to a name nothing is at. What it does not do:
+  read a site that declares no custom properties (exit 6; its painted colours and type are
+  still read by a person or a model), read a sheet built in script, or look at any element
+  but the root. CONTRACT.md §Invocation contract, SECURITY.md.
+
 ### Changed
 - **A page that is not local is opened sandboxed or not at all, and the motion server hands out
   listed file types only.** Measured first: the pinned browser package starts Chromium with its
