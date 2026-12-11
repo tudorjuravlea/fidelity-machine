@@ -26,6 +26,71 @@ under a lock. Pair with diagram-craft.md and dataviz-craft.md for the figures th
 - Slide numbers, section eyebrows, and footers come from the type scale's smallest tracked
   mono role, muted.
 
+## Story decks: a deck that explains how something came to be
+
+When a deck tells how a thing was made, or why a way of working changed, it is a story, not a
+feature tour. A list of capabilities gives the audience nothing to follow; a sequence of
+decisions does.
+
+- **The arc.** What was happening (the pain, in the presenter's own facts) → what they wanted
+  (two or three goals) → what they did → what it changed → the turn (the feedback, event or
+  idea that forced the next step) → what they did next → how it works now, step by step → the
+  audience's turn (install it, use it, report a bug). Each part takes one to five slides.
+- **Every decision carries its why and its without-it.** "Why we did this" and "what would
+  have happened if we had not" sit beside each other, short, on the slide that shows the
+  decision. A decision with no consequence named is a fact, not a story beat.
+- **Examples before the explanation.** Show one real case, then a second, then say how it
+  works. The real case is a stylised screenshot of the actual tool (cropped, framed, with
+  numbered pins), not a mock.
+- **The presenter's dictated story wins.** When the presenter tells the story in their own
+  words, rebuild the deck around it; keep their order and their facts, and drop whatever
+  framing the deck had before.
+- **Facts come from the record, and the record wins over memory.** Times, counts, quotes and
+  answers come from logs, commits and transcripts. When the presenter's account and the record
+  disagree ("overnight" in the account, two evening hours in the log), the slide says what the
+  record says and the presenter is told. Anything invented for illustration (typical requests
+  in chat bubbles, a list of teams) is reported to the presenter as illustrative before the
+  deck is shown. A paraphrase set as a quote is flagged the same way.
+- **An emphasis the presenter asks for gets slides of its own**, a short section with its own
+  divider, not a sentence inside another slide.
+- **No signature, no self-describing footer.** Unless asked, the deck carries no author name,
+  byline or photo, and the footer carries the page number only; a running footer that repeats
+  the deck's title ("X, how it was made") is chrome that says nothing.
+
+## Words and lines
+
+- **Plain voice.** Short sentences that say the thing. No metaphors, no throat-clearing, no
+  phrases that sound generated. A few hard takes (one short opinion per slide at most) keep it
+  alive; a simple formula ("brief + checks = visual") beats a paragraph. Prefer a diagram or a
+  real image over text; a slide that needs a paragraph is a document.
+- **No stub lines.** When text wraps, every line after the first is at least half as wide as
+  the widest line of that block. One or two words alone on the last line fail. Fix by
+  rewriting the first line shorter, by a deliberate break per format, or by widening the
+  measure, never by shrinking the type. Lines should use the width the layout gives them;
+  a title broken early with a third of the row empty fails the same way.
+- **Measure it; do not judge it by eye.** `text-wrap: pretty` (and `balance` on headings)
+  helps and proves nothing. In the rendered page, take each word's client rects, group them
+  into lines by their top edge, and compare each line's width with the block's widest line.
+  Run it on every format; a break that is right in one format is usually wrong in the other.
+
+## Process change: the before/after journey
+
+To show how a way of working changed, draw two journeys, one above the other, on the same
+column grid: before on top, now underneath.
+
+- One horizontal lane per actor, labelled on the left; one column per step; a step is a box
+  in its actor's lane. Hand-offs between lanes are smooth curves that leave a box and arrive
+  at the next box's side. Straight connectors only within a lane.
+- The step everyone waited on is marked once (the deck's ink or accent fill), and so is the
+  new actor that replaces it. A loop (a change request that sends work back) is a small
+  badge on the step that loops, named in the journey's caption.
+- Keep the lane of the actor whose work disappeared, and fill it with one pill that says so.
+  The empty lane is the point of the slide.
+- Each journey's caption counts what the reader should compare: people, hand-offs, loops.
+  Shared columns make the shorter journey visibly shorter; do not stretch it to fill the row.
+- Labels are short in a narrow format and may be full sentences in a wide one, from the same
+  source.
+
 ## Page anatomy (title + figure slides)
 
 The editorial page grammar, top to bottom:
@@ -84,7 +149,14 @@ the other mode's palette when the lock carries both modes).
    consistent, footers sequential. Every data slide also passes the out-of-context test:
    understandable by someone who missed the presentation, with its source cited, units
    and rounding consistent, sort order intentional, and outliers annotated.
-5. Export: render each slide screen to PNG at the deck canvas; assemble in the delivery
-   tool. The verified artifact is the HTML slide; the export is a projection of it. A deck the
+5. More than one format (for example 4:5 for a phone or a social feed and 16:9 for a room):
+   build every format from one source, the narrow one first, with line breaks and crops
+   chosen per format, and run every gate (overflow, stub lines, a look at each slide) on
+   each format. An overflow check does not see one element covering another: look at a
+   contact sheet of every slide in every format.
+6. Export: render each slide screen to PNG at the deck canvas; assemble in the delivery
+   tool. A deck handed to people as HTML is one self-contained file: fonts, images and
+   styles inlined, nothing fetched. A deck made to be shown is a deliverable, not source:
+   it lives with the presentation's other files, not in the code repository it describes. The verified artifact is the HTML slide; the export is a projection of it. A deck the
    presenter paces live with motion (a press plays the next beat) takes its method and
    gates from `motion-media.md`; there too the verified artifact is the HTML.

@@ -6,6 +6,17 @@ lock-impacting changes are classified per CONTRACT.md §Change classes.
 ## Unreleased
 
 ### Added
+- **Story decks, plain words, no stub lines, and the before/after journey**
+  (`references/slides-and-decks.md`). A deck that explains how something came to be follows
+  an arc (the pain, the goals, what was done, the turn, how it works now, the audience's
+  turn); every decision carries its why and what would have happened without it; facts come
+  from the record and win over the presenter's memory, and anything illustrative is reported
+  as such. Wrapped text may not leave a line under half the block's widest line, measured in
+  the rendered page per format. A change in a way of working is drawn as two journeys on one
+  column grid, one lane per actor, with the lane of the work that disappeared kept and
+  labelled. The workflow gains multi-format decks from one source and the self-contained HTML
+  handout. Learned on a 30-slide deck built in two formats, where each of these was asked for
+  by the presenter after a draft got it wrong.
 - **`capture-url.mjs` reads the design tokens a live page declares, and carries only the ones
   the page itself agrees with** (rung 3 of the capture ladder gets a script for declared
   values). `node scripts/capture-url.mjs --url <address> --out <capture.json>` opens the one
