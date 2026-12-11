@@ -13,3 +13,10 @@ HANDOVER.md
 
 # regenerable stills, sheets, MP4s and takes of the motion fixtures (motion.mjs stills / export)
 .motion/
+
+# iCloud conflict copies ("<name> 2", "<name> 2.<ext>", any number): made by the sync service,
+# never by hand. No file here is named that way on purpose.
+* [2-9]
+* [2-9].*
+* [1-9][0-9]
+* [1-9][0-9].*
