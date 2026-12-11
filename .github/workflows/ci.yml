@@ -4,9 +4,9 @@
 #   - the pixel self-test runs on macOS only: the golden reference screenshot was captured
 #     on macOS, and font antialiasing is platform-specific. A cross-platform pixel claim
 #     needs a per-platform reference, not a looser threshold (CONTRACT.md: thresholds are law).
-#   - the planted breaks of the capture reader and of capture-figma's refusal run in a job of
-#     their own, on Ubuntu, one list to a matrix entry: together they are the longest lists
-#     here, and their tests stay in the static gates.
+#   - the planted breaks of the capture readers (code and live page) and of capture-figma's
+#     refusal run in a job of their own, on Ubuntu, one list to a matrix entry: together they
+#     are the longest lists here, and their tests stay in the static gates.
 #   - Windows is experimental: failures there are informative, not blocking, until the
 #     platform is genuinely supported.
 name: gates
@@ -86,7 +86,6 @@ jobs:
       - run: node scripts/mutation-run.mjs fixtures/lint/fixture-file-types.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/lint/token-scales.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/capture/token-scales.mutations.mjs
-      - run: node scripts/mutation-run.mjs fixtures/capture/capture-url.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/lint/token-scales-schema.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/layout/layout-rules.mutations.mjs
       - run: node scripts/mutation-run.mjs fixtures/layout/mirror.mutations.mjs
@@ -120,6 +119,7 @@ jobs:
           - fixtures/capture/capture-code-values.mutations.mjs
           - fixtures/capture/capture-code-bounds.mutations.mjs
           - fixtures/capture/token-breakout.mutations.mjs
+          - fixtures/capture/capture-url.mutations.mjs
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -128,6 +128,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Install pinned Chromium (the live-page list drives a browser)
+        if: contains(matrix.list, 'capture-url')
+        run: npx playwright install --with-deps chromium
       - run: node scripts/mutation-run.mjs ${{ matrix.list }}
 
   pixel-self-test:
