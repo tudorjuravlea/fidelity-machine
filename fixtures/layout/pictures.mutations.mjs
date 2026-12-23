@@ -81,7 +81,7 @@ export default {
     { name: 'pictures: the address reported in full, not as the way there from the page', find: r`return same < 3 ? url : `, replace: r`return true ? url : ` },
     { name: 'pictures: an address of another scheme rewritten as a way from the page', find: r`return same < 3 ? url : `, replace: r`return ` },
     { name: 'pictures: a data: address printed whole', find: 'if (url.startsWith(\'data:\')) return `${url.slice(0, 40)}… (${url.length} characters)`;', replace: r`if (url.startsWith('data:')) return url;` },
-    { name: 'pictures: one place written as "1 places"', find: "place${m.count === 1 ? '' : 's'}", replace: 'places' },
+    { name: 'pictures: one place written as "1 places"', find: "const places = `(${m.count} place${m.count === 1 ? '' : 's'})`;", replace: 'const places = `(${m.count} places)`;' },
     { name: 'pictures: lowered to WARN', find: r`add('picture-missing', 'ERROR', m.el,`, replace: r`add('picture-missing', 'WARN', m.el,` },
     { name: 'pictures: no longer counted in what was measured', find: r`interactive: 0, paints: 0, pictures: 0 };`, replace: r`interactive: 0, paints: 0 };` },
     { name: 'pictures: the report no longer says what a picture is judged on', find: r`manual.push('A picture is judged only on having loaded`, replace: r`manual.push('Pictures: judged on having loaded` },
