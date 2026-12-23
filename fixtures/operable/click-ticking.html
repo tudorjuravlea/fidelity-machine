@@ -4,6 +4,6 @@
 <span id="clock" aria-hidden="true">0</span>
 <script>
 quiet.addEventListener('click', () => quiet.setAttribute('aria-pressed', String(quiet.getAttribute('aria-pressed') !== 'true')));
-let n = 0; setInterval(() => { n += 1; clock.textContent = String(n).repeat(6); clock.style.background = n % 2 ? '#222' : '#555'; }, 16);
+let n = 0; requestAnimationFrame(function tick() { n += 1; clock.textContent = String(n).repeat(6); clock.style.background = n % 2 ? '#222' : '#555'; requestAnimationFrame(tick); });
 </script>
 </body></html>

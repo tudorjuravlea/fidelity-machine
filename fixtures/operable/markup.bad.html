@@ -1,0 +1,10 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>operable fixture</title><style>body{margin:24px;font:14px/20px Arial,sans-serif;color:#222;background:#fff}button{font:inherit;padding:6px 12px;border:1px solid #666;border-radius:6px;background:#fff;color:#222}:focus-visible{outline:3px solid #06c;outline-offset:2px}[aria-pressed="true"]{background:#222;color:#fff}.row{display:flex;gap:8px;margin:8px 0}div,p,details{margin:8px 0}.panel{display:flex}</style></head><body>
+<!-- hidden by attribute, shown by an author display -->
+<div id="shown" class="panel" hidden>Not for this reader <b hidden style="display:inline">inside it</b></div>
+<!-- a control inside a control -->
+<div id="chip" role="button" tabindex="0">Romania <button id="chip-x" type="button" aria-label="Remove Romania">x</button></div>
+<details><summary id="question">Delivery <a id="more" href="https://example.com/">Read more</a></summary><p>Two days.</p></details>
+<a id="card" href="https://example.com/">A card <button id="save" type="button">Save</button></a>
+<!-- a message area inside a control -->
+<button id="copy" type="button">Copy <span id="said" role="status"></span></button>
+</body></html>

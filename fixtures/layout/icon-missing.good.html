@@ -1,0 +1,10 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>layout fixture</title><style>body{margin:24px;font:14px/20px Arial,sans-serif;color:#222;background:#fff}.row{display:flex;gap:8px;width:140px;margin:8px 0}.row span{white-space:nowrap}</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-home" viewBox="0 0 24 24"><path d="M4 12h16" stroke="#222" stroke-width="2"/></symbol><symbol id="caf&#233;" viewBox="0 0 24 24"><path d="M4 12h16" stroke="#222"/></symbol><symbol id="i-nested" viewBox="0 0 24 24"><use href="#i-never-drawn"/></symbol></svg>
+<svg width="24" height="24"><use href="#i-home"/></svg>
+<svg width="24" height="24"><use href="#caf%C3%A9"/></svg>
+<svg width="24" height="24" style="display:none"><use href="#i-hose"/></svg>
+<svg width="24" height="24" data-layout-ignore><use href="#i-hose"/></svg>
+<!-- in a file of its own: whether it drew is not judged, and the report says so -->
+<svg width="24" height="24"><use href="icons.svg#i-hose"/></svg>
+<svg width="24" height="24"><use/></svg>
+</body></html>

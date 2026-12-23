@@ -113,6 +113,41 @@ export default {
       "name": "clicks: mixed is pressed",
       "find": "if (attr === 'aria-selected' ? ready.value !== 'false' : !['true', 'false'].includes(ready.value)) continue;",
       "replace": "if (attr === 'aria-selected' && ready.value !== 'false') continue;"
+    },
+    {
+      "name": "state-in-name: never said",
+      "find": "run.after !== run.before && run.name !== run.nameAfter",
+      "replace": "false"
+    },
+    {
+      "name": "state-in-name: said of a disclosure too",
+      "find": "if (run.attr === 'aria-pressed' && run.after",
+      "replace": "if (run.after"
+    },
+    {
+      "name": "state-in-name: said of every press",
+      "find": "&& run.name !== run.nameAfter) {",
+      "replace": ") {"
+    },
+    {
+      "name": "state-in-name: a count read as a new name",
+      "find": ".replace(/[\\d.,]+/g, '').replace(",
+      "replace": ".replace("
+    },
+    {
+      "name": "state-in-name: aria-label not read",
+      "find": "(by.trim() || el.getAttribute('aria-label') || el.innerText || '')",
+      "replace": "(by.trim() || el.innerText || '')"
+    },
+    {
+      "name": "state-in-name: aria-labelledby not read",
+      "find": "(by.trim() || el.getAttribute('aria-label')",
+      "replace": "(el.getAttribute('aria-label')"
+    },
+    {
+      "name": "state-in-name: the words on it not read",
+      "find": "|| el.getAttribute('aria-label') || el.innerText || '')",
+      "replace": "|| el.getAttribute('aria-label') || '')"
     }
   ]
 };

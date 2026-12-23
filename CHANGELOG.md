@@ -6,6 +6,17 @@ lock-impacting changes are classified per CONTRACT.md §Change classes.
 ## Unreleased
 
 ### Added
+- **Six faults a rendered page can carry that no gate named.** `operability-audit.mjs`:
+  `hidden-shown` (ERROR, an element with the `hidden` attribute that an author's `display` puts
+  on the page), `nested-control` (something Tab reaches inside a button, tab, switch, checkbox,
+  radio or option: ERROR; inside a link or a `<summary>`: WARN), `live-in-control` (WARN, a
+  message area inside a button) and `state-in-name` (WARN, an `aria-pressed` button whose name
+  changes too, so "Unmute, pressed" says the state twice). `layout-audit.mjs`: `icon-squeezed`
+  (an icon in a flex row that a long label squeezed, to nothing if need be, whatever width it
+  declares: ERROR at zero, WARN past 1 px) and `icon-missing` (ERROR, a `<use>` that names an id
+  nothing on the page has). Fixtures and planted breaks for each. A screen that passed and
+  carries one of the ERRORs now fails its gate; no lock changes. Ideas checked against
+  modern-web-guidance (Apache-2.0, github.com/GoogleChrome/modern-web-guidance); code our own.
 - **Compare a component across screens before measuring it** (`references/spec-capture.md`,
   fallback B2). A capture from images of a live product now starts with one sheet per kind of
   component, every occurrence side by side, so a drifted product does not have the version on its
@@ -96,6 +107,13 @@ lock-impacting changes are classified per CONTRACT.md §Change classes.
   a page, and no piece's source names a local file outside the table. Nothing to fix.
 
 ### Fixed
+- **Motion tied to scrolling passed both motion checks.** It has no duration in time, and both
+  looked for one: `motion-not-reduced` read "100%" as zero and the source lint looked for `ms` or
+  `s`. Both now name it when nothing stops it under `prefers-reduced-motion`.
+- **`references/modern-css.md` says where each feature fails**, not only what it replaces, its
+  scroll example keeps still for a reader who asked for less motion, and
+  `references/microcopy-a11y-i18n.md` no longer prescribes `overflow-x-hidden` on `main`, which
+  hid the overflow it was meant to answer.
 - **Every system checks out the same line endings** (`.gitattributes`, `fixtures/docs/line-endings.test.mjs`).
   Git on Windows rewrote them, so two fault-injection anchors in `contract-guard.mjs` were not found
   and the vendored runtime no longer matched its recorded hashes. That is why the experimental Windows

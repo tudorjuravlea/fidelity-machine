@@ -1893,12 +1893,13 @@ function checkA11y(files, htmlFiles, rel) {
       let reported = false;
       for (const { css, offset } of cssOf(f)) {
         let m;
-        // a duration token proves it actually animates; `transition: none` does not match
-        const re = /\b(transition(?:-duration)?|animation(?:-duration)?)\s*:\s*([^;{}]*?\d*\.?\d+m?s\b[^;{}]*)/gi;
+        // a duration token proves it actually animates; `transition: none` does not match. An
+        // animation tied to scrolling has none: its timeline proves it (in @supports it is a question)
+        const re = /\b(transition(?:-duration)?|animation(?:-duration)?)\s*:\s*([^;{}]*?\d*\.?\d+m?s\b[^;{}]*)|(?<!\(\s*)\b(animation-timeline)\s*:\s*(?!\s*(?:none|auto)\b)([^;{}]+)/gi;
         while ((m = re.exec(css)) && !reported) {
           reported = true;
           add('WARN', 'a11y', rel(f.abs),
-            `something on this screen moves ("${m[1]}: ${m[2].trim().replace(/\s+/g, ' ')}") and the source has no @media (prefers-reduced-motion: reduce) block — advisory, not blocking: for full WCAG 2.3.3 compliance, offer a version with less movement`,
+            `something on this screen moves ("${m[1] ?? m[3]}: ${(m[2] ?? m[4]).trim().replace(/\s+/g, ' ')}") and the source has no @media (prefers-reduced-motion: reduce) block — advisory, not blocking: for full WCAG 2.3.3 compliance, offer a version with less movement`,
             lineOf(f.content, offset + m.index));
         }
       }

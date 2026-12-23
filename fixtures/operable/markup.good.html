@@ -1,0 +1,14 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>operable fixture</title><style>body{margin:24px;font:14px/20px Arial,sans-serif;color:#222;background:#fff}button{font:inherit;padding:6px 12px;border:1px solid #666;border-radius:6px;background:#fff;color:#222}:focus-visible{outline:3px solid #06c;outline-offset:2px}[aria-pressed="true"]{background:#222;color:#fff}.row{display:flex;gap:8px;margin:8px 0}div,p,details{margin:8px 0}.panel{display:flex}.panel[hidden]{display:none}.empty{display:block}</style></head><body>
+<div id="hid" class="panel" hidden>Properly hidden</div>
+<div id="found" hidden="until-found" style="padding:8px">Found by the browser's own search</div>
+<div id="nothing" class="empty" hidden></div>
+<div data-operable-ignore><div style="display:flex" hidden>Somebody else's</div><button type="button">A <span role="status"></span></button></div>
+<div class="row"><button id="chip" type="button">Romania</button><button type="button" aria-label="Remove Romania">x</button></div>
+<!-- an icon, words and a picture of a checkbox no key can reach -->
+<button id="rich" type="button"><b>Save</b> <input type="checkbox" tabindex="-1" aria-hidden="true"> <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12" stroke="#222"/></svg></button>
+<details open><summary id="question"><h2>Delivery</h2></summary><p>Two days. <a href="https://example.com/">Read more</a></p></details>
+<label>Name <input type="text" style="border:1px solid #666"></label>
+<button id="copy" type="button" aria-live="off">Copy</button><span role="status"></span>
+<!-- a list box is one control made of options: they are its parts -->
+<div role="toolbar" aria-label="Text"><button type="button">Bold</button></div>
+</body></html>

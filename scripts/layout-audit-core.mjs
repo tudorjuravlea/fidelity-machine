@@ -28,6 +28,10 @@
 //   colour-unbound          WARN   a painted colour that did not move when every colour token on the page was changed
 //   picture-missing         ERROR  a picture the page shows that did not load: an <img> (the source a <picture> or
 //                                  srcset chose), an SVG <image>, a background-image; one finding per address
+//   icon-squeezed           ERROR  an <svg> of up to 64 px in a flex row or column that was squeezed to nothing
+//                           WARN   the same, drawn smaller than its own size by more than 1 px
+//   icon-missing            ERROR  an <svg><use> that names an id nothing on the page has: it draws nothing;
+//                                  one finding per name
 //   rtl-overflow            ERROR  what leaves the frame or is cut only when the page is mirrored (auditMirror, below;
 //                                  run only for a screen whose lock lists a right-to-left locale)
 // Opt-outs: `data-layout-ignore` on an element skips it and everything under it. Anything whose
@@ -586,6 +590,49 @@ export async function auditLayout(opts = {}) {
     if (lazy) manual.push(`${lazy} lazy picture(s) outside the frame were never asked for by the browser, so whether they load was not judged.`);
     if (away) manual.push(`${away} picture(s) from another origin are shown as a background or inside an SVG: whether they loaded cannot be asked without a second request there, so they were not judged.`);
     manual.push('A picture is judged only on having loaded (an <img>, the source a <picture> or srcset chose, an SVG <image>, a background-image): whether it is the right picture, sharp enough or well cropped is not judged, and an <img> with no address, a mask, a border image, a list marker, a background that holds an image-set(), a blob: background, a pseudo-element\'s background, the background of the <html> element, a <video> poster and what a canvas draws are not read.');
+  }
+
+  // ---- icon-squeezed / icon-missing ----------------------------------------------------------
+  // The browser hides an <svg>'s overflow, which takes away the floor a flex item normally has: a
+  // long label squeezes the icon beside it, to nothing if need be, whatever width it declares. Its
+  // own size is what it takes with shrinking switched off, asked of the page for a moment.
+  {
+    const ICON = 64;
+    const present = (el) => el.checkVisibility({ visibilityProperty: true }) && visible(el.parentElement);
+    for (const el of all) {
+      if (el.tagName !== 'svg' || !/flex/.test(getComputedStyle(el.parentElement).display) || !present(el)) continue;
+      const now = el.getBoundingClientRect();
+      const had = el.getAttribute('style');
+      el.style.setProperty('transition', 'none', 'important');
+      el.style.setProperty('flex-shrink', '0', 'important');
+      const full = el.getBoundingClientRect();
+      el.setAttribute('style', had ?? '');   // written even when it goes: Chromium keeps an empty one otherwise
+      if (had === null) el.removeAttribute('style');
+      if (full.width > ICON || full.height > ICON) continue;
+      if (full.width - now.width <= 1 && full.height - now.height <= 1) continue;
+      const gone = now.width < 1 || now.height < 1;
+      add('icon-squeezed', gone ? 'ERROR' : 'WARN', el, `is ${round(full.width)}x${round(full.height)}px and is drawn ${round(now.width)}x${round(now.height)}px: the words beside it took its room — give the icon flex: none and let the words wrap or end in an ellipsis`,
+        { width: round(now.width), height: round(now.height), fullWidth: round(full.width), fullHeight: round(full.height) });
+    }
+
+    const unnamed = new Map();   // id → { el, count }
+    let elsewhere = 0;
+    for (const el of all) {
+      if (el.tagName !== 'use' || el.closest('defs, symbol') || !el.checkVisibility({ visibilityProperty: true })) continue;
+      const href = el.href.baseVal.trim();
+      if (!href) continue;
+      if (!href.startsWith('#')) { elsewhere++; continue; }
+      let id = href.slice(1);
+      try { id = decodeURIComponent(id); } catch { /* looked up as written */ }
+      if (document.getElementById(id)) continue;
+      const m = unnamed.get(id) ?? { el, count: 0 };
+      m.count++;
+      unnamed.set(id, m);
+    }
+    for (const [id, m] of unnamed) {
+      add('icon-missing', 'ERROR', m.el.ownerSVGElement, `draws an icon that is not on the page: <use href="#${id}"> (${m.count} place${m.count === 1 ? '' : 's'}) — correct the name, or add the symbol`, { id, count: m.count });
+    }
+    if (elsewhere) manual.push(`${elsewhere} icon(s) drawn from another file with <use> were not judged: a page opened from a file may not read them, and one served with them may.`);
   }
 
   manual.push('This audit checks box fit, authored insets, cut-off words and overlapping controls from live geometry; optical centring, contrast, interaction states and motion are not judged here.');

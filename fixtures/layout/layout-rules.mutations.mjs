@@ -203,6 +203,71 @@ export default {
       "name": "colour-unbound: a moved colour reported as unbound",
       "find": "        if (!now.has(`${kind} ${value}`)) continue;",
       "replace": "        if (now.has(`${kind} ${value}`)) continue;"
+    },
+    {
+      "name": "icon-squeezed: page not handed back",
+      "find": "      if (had === null) el.removeAttribute('style');\n",
+      "replace": ""
+    },
+    {
+      "name": "icon-squeezed: an easing on the page answers for the icon",
+      "find": "      el.style.setProperty('transition', 'none', 'important');\n",
+      "replace": ""
+    },
+    {
+      "name": "icon-squeezed: squeezed to nothing is only a WARN",
+      "find": "add('icon-squeezed', gone ? 'ERROR' : 'WARN',",
+      "replace": "add('icon-squeezed', 'WARN',"
+    },
+    {
+      "name": "icon-squeezed: every squeeze is an ERROR",
+      "find": "add('icon-squeezed', gone ? 'ERROR' : 'WARN',",
+      "replace": "add('icon-squeezed', 'ERROR',"
+    },
+    {
+      "name": "icon-squeezed: a large drawing is read as an icon",
+      "find": "      if (full.width > ICON || full.height > ICON) continue;\n",
+      "replace": ""
+    },
+    {
+      "name": "icon-squeezed: an icon nobody sees is judged",
+      "find": "const present = (el) => el.checkVisibility({ visibilityProperty: true }) && visible(el.parentElement);",
+      "replace": "const present = () => true;"
+    },
+    {
+      "name": "icon-missing: judged on nothing",
+      "find": "      if (document.getElementById(id)) continue;\n",
+      "replace": ""
+    },
+    {
+      "name": "icon-missing: a name with an escape not decoded",
+      "find": "try { id = decodeURIComponent(id); } catch { /* looked up as written */ }",
+      "replace": ""
+    },
+    {
+      "name": "icon-missing: an icon inside a symbol judged",
+      "find": "if (el.tagName !== 'use' || el.closest('defs, symbol') ||",
+      "replace": "if (el.tagName !== 'use' ||"
+    },
+    {
+      "name": "icon-missing: an icon nobody sees judged",
+      "find": "el.closest('defs, symbol') || !el.checkVisibility({ visibilityProperty: true })) continue;",
+      "replace": "el.closest('defs, symbol')) continue;"
+    },
+    {
+      "name": "icon-missing: an icon in another file judged as this page's",
+      "find": "if (!href.startsWith('#')) { elsewhere++; continue; }",
+      "replace": ""
+    },
+    {
+      "name": "icon-missing: icons in another file not counted",
+      "find": "{ elsewhere++; continue; }",
+      "replace": "{ continue; }"
+    },
+    {
+      "name": "icon-missing: places not counted",
+      "find": "      m.count++;\n      unnamed.set(id, m);",
+      "replace": "      m.count = 1;\n      unnamed.set(id, m);"
     }
   ]
 };

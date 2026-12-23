@@ -28,7 +28,7 @@ async function audit(file, opts = {}) {
 const rulesOf = (r) => r.findings.map((f) => f.rule);
 
 const RULES = ['control-box-fit', 'control-edge-inset', 'container-bottom-inset', 'text-inset', 'small-text',
-  'unit-wrapped', 'fat-row', 'empty-pane', 'mixed-icons', 'emoji-icon', 'text-clipped', 'control-overlap', 'colour-unbound', 'picture-missing'];
+  'unit-wrapped', 'fat-row', 'empty-pane', 'mixed-icons', 'emoji-icon', 'text-clipped', 'control-overlap', 'colour-unbound', 'picture-missing', 'icon-squeezed', 'icon-missing'];
 
 for (const rule of RULES) {
   test(`${rule}: fires on the bad page, named with the element and a measured number`, async () => {
@@ -149,4 +149,25 @@ test('the golden screen is clean (verify self-test depends on it)', async () => 
   const r = await page_.page.evaluate(auditLayout, {});
   assert.deepEqual(r.findings, [], JSON.stringify(r.findings));
   assert.deepEqual(r.deferred, []);
+});
+
+test('icon-squeezed: an icon squeezed to nothing is an ERROR, one drawn too small a WARN, and an easing on the page hides neither', async () => {
+  const r = await audit('icon-squeezed.bad.html');
+  const hits = r.findings.filter((f) => f.rule === 'icon-squeezed');
+  assert.deepEqual(hits.map((f) => `${f.level} ${f.element}`), ['ERROR svg#gone', 'WARN svg#thin', 'ERROR svg#eased'], JSON.stringify(hits));
+  assert.deepEqual([hits[0].evidence.width, hits[0].evidence.fullWidth], [0, 24]);
+  assert.ok(hits[1].evidence.width > 1 && hits[1].evidence.width < 23, JSON.stringify(hits[1]));
+  assert.equal(await page_.page.evaluate(() => document.querySelectorAll('svg#gone[style]').length), 0, 'the page is handed back as it was');
+  assert.equal(await page_.page.evaluate(() => document.getElementById('thin').getAttribute('style')), 'width:24px;height:24px');
+});
+
+test('icon-missing: one ERROR per name nothing on the page has, with the number of places', async () => {
+  const r = await audit('icon-missing.bad.html');
+  const hits = r.findings.filter((f) => f.rule === 'icon-missing');
+  assert.deepEqual(hits.map((f) => [f.level, f.evidence.id, f.evidence.count]), [['ERROR', 'i-hose', 2], ['ERROR', 'i-gear', 1]], JSON.stringify(hits));
+});
+
+test('icon-missing: an icon kept in another file is not judged, and the report counts it', async () => {
+  const r = await audit('icon-missing.good.html');
+  assert.ok(r.manual.some((m) => /^1 icon\(s\) drawn from another file/.test(m)), JSON.stringify(r.manual));
 });

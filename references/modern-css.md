@@ -29,11 +29,13 @@ Three layers, in this order:
   mechanism where it replaces it so the two never fight.
 
 ```css
-@supports (animation-timeline: scroll()) {
-  .reveal {
-    animation: reveal linear both;
-    animation-timeline: view();
-    transition: none; /* stand down layer 1 */
+@supports (animation-timeline: view()) and (animation-range: entry) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view(); /* after the shorthand, which resets it */
+      transition: none; /* stand down layer 1 */
+    }
   }
 }
 ```
@@ -42,7 +44,7 @@ Three layers, in this order:
 
 | Feature | Replaces | Why it matters here |
 |---|---|---|
-| Scroll-driven animation (`animation-timeline`) | Scroll listeners, observer-based reveals | Runs off the main thread, so it does not jank the capture or the page |
+| Scroll-driven animation (`animation-timeline`) | Scroll listeners, observer-based reveals | No script on every scroll event; off the main thread only while it moves transform, opacity or filter |
 | View Transitions | Hand-written FLIP, route transition libraries | Makes state and page changes feel native with no library |
 | `@starting-style` | Class-toggling on the next frame | Lets dialogs and popovers animate in from `display: none` and the top layer, in pure CSS |
 | Anchor positioning | Positioning libraries | Tethers a popover to its trigger with collision handling, no JS |
@@ -51,6 +53,26 @@ Three layers, in this order:
 Also worth naming: `:has()` for parent and sibling selection, `subgrid` for aligning nested
 grids to a parent's tracks, and `@property` for typed custom properties, which is what makes
 gradients and transforms interpolate smoothly instead of stepping.
+
+## Where each one fails
+
+- **Scroll-driven animation.** The `animation` shorthand resets the timeline, so the timeline is
+  declared after it. It has no duration in time, so a reduced-motion rule that shortens durations
+  does not stop it: set `animation: none`.
+- **View transitions.** Two rendered elements with one `view-transition-name` cancel the whole
+  transition, and a list that repeats a component repeats its name. The page takes no clicks
+  while one runs, so keep it short. Focus is not moved for you.
+- **`@starting-style`.** It covers the way in only. The way out of `display: none` also needs
+  `transition-behavior: allow-discrete` on `display`, and out of the top layer on `overlay`; where
+  `overlay` is not supported the closing half is cut, so the closed state must be right without it.
+- **Anchor positioning.** Undoing the browser's own centring of a popover (`inset: auto;
+  margin: 0`) belongs inside the same `@supports` as the anchoring. Outside it, a browser with no
+  anchoring puts the panel in a corner.
+- **Container queries.** A `cqi` unit with no container above it measures the viewport instead,
+  silently. An element cannot query itself: the container is its parent.
+
+(Checked against modern-web-guidance, Google, Apache-2.0,
+github.com/GoogleChrome/modern-web-guidance.)
 
 ## Two traps specific to this pipeline
 

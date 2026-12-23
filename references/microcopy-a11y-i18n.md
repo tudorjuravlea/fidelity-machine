@@ -84,7 +84,8 @@ free), JAWS (Windows, commercial).
 Romanian runs longer than English — RO is the longest locale in an RO+EN lock, so
 verify renders it. **Design slots to flex; never hard-fit text to a fixed width based
 on the English string** — no fixed widths on text containers, ≥2 lines of vertical
-slack on labels/errors/empty states, `overflow-x-hidden` on `main`. If the longest
+slack on labels/errors/empty states, and no `overflow-x-hidden` on `main`: it hides the
+overflow instead of answering it. If the longest
 locale still overflows at the pixel gate, the fix is layout slack or a Concise-pass
 rewrite — never cutting a mandatory disclosure.
 

@@ -24,11 +24,20 @@
 //   target-size             WARN   a target under 24x24 px (44 on a phone-runnable page) with another
 //                                  target inside the circle of that diameter around it
 //   reduced-motion-loss     ERROR  visible with no motion preference, gone under prefers-reduced-motion
-//   motion-not-reduced      WARN   a moving animation or transition that carries on under that preference
+//   motion-not-reduced      WARN   a moving animation or transition that carries on under that preference,
+//                                  one tied to scrolling included (it has no duration in time)
 //   text-contrast           WARN   text under 4.5:1 (3:1 when large) against what is painted behind it,
 //                                  at rest, and on hover and focus for a control
 //   dead-state              ERROR  a control that declares a two-state attribute and keeps it when clicked
 //   invisible-state         ERROR  a click moved the state and fewer than 24 px of the page changed
+//   state-in-name           WARN   an aria-pressed button whose own name changes with the press (digits
+//                                  aside): "Unmute, pressed" says the state twice, and the two disagree
+//   hidden-shown            ERROR  an element with the hidden attribute that is on the page all the same
+//                                  (an author `display` beats the browser's rule for it)
+//   nested-control          ERROR  something Tab reaches inside a role whose content is read as plain text
+//                                  (a button, a tab, a switch, a checkbox, a radio, an option)
+//                           WARN   the same inside a link or a <summary>
+//   live-in-control         WARN   a message area (aria-live, status, alert, log) inside a button
 //   unnamed-control         ERROR  an exposed control whose computed accessible name is empty
 //   unnamed-group           ERROR  a radiogroup, tablist, listbox, tree, grid or dialog role the
 //                                  browser exposes with no name (the name its accessibility tree
@@ -209,6 +218,22 @@ function judgeOperability(facts) {
       { role: group.role });
   }
 
+  for (const m of facts.markup ?? []) {
+    if (m.fault === 'hidden-shown') {
+      add('hidden-shown', 'ERROR', m.desc,
+        `has the hidden attribute and is on the page, ${m.width}x${m.height} px: a display in the author's own style (${m.display}) beats the browser's rule for [hidden]. Add [hidden] { display: none } after it, or drop the attribute`,
+        { display: m.display, width: m.width, height: m.height });
+    } else if (m.fault === 'nested-control') {
+      add('nested-control', m.plain ? 'ERROR' : 'WARN', m.desc,
+        `takes focus inside another control, ${m.outer}: ${m.plain ? 'what is inside that one is read as plain text, so a screen reader may never say this one is there' : 'a press meant for one can set off the other'} (WCAG 4.1.2). Put the two side by side`,
+        { outer: m.outer });
+    } else {
+      add('live-in-control', 'WARN', m.desc,
+        `is a message area inside a button, ${m.outer}: what is inside a button is read as its name, so the message may never be announced. Move it beside the button`,
+        { outer: m.outer });
+    }
+  }
+
   for (const ref of facts.references) {
     if (ref.attr === 'aria-controls' && ref.expanded === 'false') continue;
     add('broken-reference', REFERENCE_WARN.includes(ref.attr) ? 'WARN' : 'ERROR', ref.desc,
@@ -324,7 +349,7 @@ function judgeOperability(facts) {
   }
   for (const m of motions.values()) {
     add('motion-not-reduced', 'WARN', m.desc,
-      `still ${m.kind === 'animation' ? `runs the animation "${m.name}" (${m.ms} ms, moving ${m.props})` : `declares a ${m.ms} ms transition on ${m.props}`} for a reader who asked for less motion, as ${m.count} element(s) do (WCAG 2.3.3). Under prefers-reduced-motion, stop it or replace it with a fade`,
+      `still ${m.kind === 'scroll' ? `runs the animation "${m.name}" as the page scrolls (moving ${m.props})` : m.kind === 'animation' ? `runs the animation "${m.name}" (${m.ms} ms, moving ${m.props})` : `declares a ${m.ms} ms transition on ${m.props}`} for a reader who asked for less motion, as ${m.count} element(s) do (WCAG 2.3.3). Under prefers-reduced-motion, stop it or replace it with a fade`,
       { kind: m.kind, ms: m.ms, props: m.props, count: m.count });
   }
 
@@ -342,6 +367,11 @@ function judgeOperability(facts) {
       add('invisible-state', 'ERROR', run.desc,
         `went from ${run.attr}="${run.before}" to "${run.after}" on a click and only ${run.changed} px of the page changed (${MIN_FOCUS_PIXELS} needed): assistive technology is told of a change nobody can see. Style the new state on the control, or on what it opens`,
         { attr: run.attr, before: run.before, after: run.after, changed: run.changed, needed: MIN_FOCUS_PIXELS });
+    }
+    if (run.attr === 'aria-pressed' && run.after !== run.before && run.name !== run.nameAfter) {
+      add('state-in-name', 'WARN', run.desc,
+        `is called "${run.name}" and, once pressed, "${run.nameAfter}", and says aria-pressed as well: a screen reader reads the new name together with "pressed", and the two disagree. Keep one name and let aria-pressed carry the state, or change the name and drop aria-pressed`,
+        { before: run.name, after: run.nameAfter });
     }
   }
   deferred.push(...(facts.clicks?.skipped ?? []));
@@ -497,6 +527,26 @@ function collectControls({ controlRoles, groupRoles }) {
     return null;
   };
 
+  // Faults in the markup itself. PLAIN are the roles whose content is read as plain text (ARIA's
+  // "children presentational"); a link and a <summary> keep theirs.
+  const PLAIN = ['button', 'tab', 'switch', 'checkbox', 'radio', 'option', 'menuitemcheckbox', 'menuitemradio'];
+  const LIVE = '[aria-live="polite"], [aria-live="assertive"], [role="status"], [role="alert"], [role="log"]';
+  const plain = (el) => PLAIN.includes(roleOf(el) ?? (el.tagName === 'SUMMARY' ? null : nativeOf(el)));
+  const markup = [];
+  const readMarkup = (el) => {
+    if (!rendered(el)) return;
+    if (el instanceof HTMLElement && el.hidden === true && !el.parentElement.closest('[hidden]')) {
+      const r = el.getBoundingClientRect();
+      markup.push({ fault: 'hidden-shown', desc: describe(el), display: getComputedStyle(el).display, width: Math.round(r.width), height: Math.round(r.height) });
+    }
+    const outer = el.parentElement.closest('button, a[href], summary, [role]:not([role="link"])');
+    if (outer && tabbable(el) && (plain(outer) || outer.matches('a[href], summary'))) markup.push({ fault: 'nested-control', desc: describe(el), outer: describe(outer), plain: plain(outer) });
+  };
+  const readLive = (el) => {
+    const button = el.matches(LIVE) && el.parentElement.closest('button, [role="button"]');
+    if (button && rendered(button)) markup.push({ fault: 'live-in-control', desc: describe(el), outer: describe(button) });
+  };
+
   const controls = [];
   const groups = [];
   const references = [];
@@ -558,6 +608,9 @@ function collectControls({ controlRoles, groupRoles }) {
       if (!document.getElementById(el.getAttribute('for'))) references.push({ desc: describe(el), attr: 'for', id: el.getAttribute('for'), expanded: null });
     }
 
+    readMarkup(el);
+    readLive(el);
+
     const role = roleOf(el);
     if (el.matches('a[href]') && el instanceof HTMLElement && (role === null || role === 'link') && el.getAttribute('aria-disabled') !== 'true' && rendered(el)) readLink(el);
     if (groupRoles.includes(role) && rendered(el)) {
@@ -585,7 +638,7 @@ function collectControls({ controlRoles, groupRoles }) {
       isLabel: !!el.closest('label') || (!!el.id && labelling.has(el.id)),
     });
   }
-  return { controls, groups, references, referenceCount, links, linkCount, routes: pageListens.routes || typeof window.onhashchange === 'function' || typeof window.onpopstate === 'function' };
+  return { controls, groups, markup, references, referenceCount, links, linkCount, routes: pageListens.routes || typeof window.onhashchange === 'function' || typeof window.onpopstate === 'function' };
 }
 
 // page.evaluate, after the kit was evaluated in the page: finds every rendered widget the borrowed
@@ -958,7 +1011,8 @@ function measureTargets({ floor, controls }) {
 // page.evaluate: which elements are visible, and which are in motion, under the preference the
 // page is emulating right now. An element is keyed by its place in the document, which the two
 // reads share. "In motion": a running CSS animation whose keyframes move geometry (a fade is the
-// sanctioned replacement and is not motion), or a declared transition on a geometry property;
+// sanctioned replacement and is not motion; one tied to a scroller counts whatever its duration,
+// which is a share of the scroll and not a time), or a declared transition on a geometry property;
 // `all` is left out, since it cannot be told apart from a colour change. Whatever sits in
 // something busy (aria-busy, a status, a progress bar) is working, not decorating. Self-contained.
 function snapshotMotion({ minMs }) {
@@ -981,9 +1035,13 @@ function snapshotMotion({ minMs }) {
     if (el.closest('[aria-busy="true"], [role="status"], [role="progressbar"], [role="alert"]')) return;
     for (const a of el.getAnimations()) {
       if (!(a instanceof CSSAnimation) || a.playState !== 'running') continue;
+      // Tied to a scroller. One with nothing to scroll has no time on it, and moves nothing.
+      const scrolls = a.timeline !== document.timeline;
+      if (scrolls && (a.timeline?.currentTime ?? null) === null) continue;
       const duration = Number(a.effect?.getComputedTiming().duration) || 0;
       let props = [];
       try { props = [...new Set(a.effect.getKeyframes().flatMap((k) => Object.keys(k)))].filter((prop) => GEOMETRY.test(prop)); } catch { props = []; }
+      if (scrolls && props.length) { moving.push({ key, desc: describe(el), kind: 'scroll', name: a.animationName, ms: null, props: props.join(', ') }); return; }
       if (duration >= minMs && props.length) { moving.push({ key, desc: describe(el), kind: 'animation', name: a.animationName, ms: Math.round(duration), props: props.join(', ') }); return; }
     }
     const cs = getComputedStyle(el);
@@ -1044,6 +1102,15 @@ function stateToPress(c) {
   return two('aria-pressed') ?? two('aria-expanded');
 }
 
+// page.evaluate: what a button is called by its own markup, digits left out (a count that goes up
+// is not a new name). innerText leaves out what is not displayed, so two words swapped by CSS count.
+function nameAsWritten(n) {
+  const el = document.querySelector(`[data-operable-n="${n}"]`);
+  if (!el) return '';
+  const by = (el.getAttribute('aria-labelledby') || '').trim().split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.innerText ?? '').join(' ');
+  return (by.trim() || el.getAttribute('aria-label') || el.innerText || '').replace(/[\d.,]+/g, '').replace(/\s+/g, ' ').trim();
+}
+
 // Presses each such control once with a DOM click (no pointer travels, so nothing is hovered and
 // focus stays where it was: the two photographs differ only by what the click did), reads the
 // attribute again, photographs the page, and presses a toggle a second time to put it back. A
@@ -1071,6 +1138,7 @@ async function driveClicks(page, controls, maxClicks) {
     // Read now, not when the controls were collected: the key pass may have moved a state since.
     // A selected tab stays selected when pressed, and "mixed" has no single next value.
     if (attr === 'aria-selected' ? ready.value !== 'false' : !['true', 'false'].includes(ready.value)) continue;
+    const name = await page.evaluate(nameAsWritten, c.n);
     const still = decode(await page.screenshot({ type: 'png' }));
     const before = decode(await page.screenshot({ type: 'png' }));
     const press = ({ n, attr, was, settle }) => new Promise((resolve) => {
@@ -1091,7 +1159,8 @@ async function driveClicks(page, controls, maxClicks) {
     });
     const after = await page.evaluate(press, { n: c.n, attr, was: ready.value, settle: CLICK_SETTLE_MS });
     const pressed = decode(await page.screenshot({ type: 'png' }));
-    results.push({ n: c.n, desc: c.desc, attr, before: ready.value, after, ambient: countChangedPixels(still, before), changed: countChangedPixels(before, pressed) });
+    const nameAfter = await page.evaluate(nameAsWritten, c.n);
+    results.push({ n: c.n, desc: c.desc, attr, before: ready.value, after, name, nameAfter, ambient: countChangedPixels(still, before), changed: countChangedPixels(before, pressed) });
     // A toggle goes back with a second press. A tab stays: the next tab's own press moves it.
     if (after !== ready.value && after !== null && attr !== 'aria-selected') await page.evaluate(press, { n: c.n, attr, was: after, settle: CLICK_SETTLE_MS });
   }

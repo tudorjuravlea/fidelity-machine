@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>operable fixture</title><style>body{margin:24px;font:14px/20px Arial,sans-serif;color:#222;background:#fff}button{font:inherit;padding:6px 12px;border:1px solid #666;border-radius:6px;background:#fff;color:#222}:focus-visible{outline:3px solid #06c;outline-offset:2px}[aria-pressed="true"]{background:#222;color:#fff}.row{display:flex;gap:8px;margin:8px 0}div,p,details{margin:8px 0}</style></head><body>
+<button id="mute" type="button" aria-pressed="false" onclick="const on=this.getAttribute('aria-pressed')!=='true';this.setAttribute('aria-pressed',String(on));">Mute</button>
+<!-- a count is not the name -->
+<button id="like" type="button" aria-pressed="false" onclick="const on=this.getAttribute('aria-pressed')!=='true';this.setAttribute('aria-pressed',String(on));this.textContent=on?'Like 13':'Like 12'">Like 12</button>
+<!-- a play button that swaps its name carries no state, which is the other right way -->
+<button id="play" type="button" onclick="this.textContent=this.textContent==='Play'?'Pause':'Play'">Play</button>
+<!-- a disclosure may say what it will do -->
+<button id="more" type="button" aria-expanded="false" aria-controls="rest" onclick="const on=this.getAttribute('aria-expanded')!=='true';this.setAttribute('aria-expanded',String(on));this.textContent=on?'Show less':'Show more';document.getElementById('rest').hidden=!on">Show more</button><p id="rest" hidden>The rest of it.</p>
+</body></html>

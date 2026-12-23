@@ -1,0 +1,7 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>operable fixture</title><style>body{margin:24px;font:14px/20px Arial,sans-serif;color:#222;background:#fff}button{font:inherit;padding:6px 12px;border:1px solid #666;border-radius:6px;background:#fff;color:#222}:focus-visible{outline:3px solid #06c;outline-offset:2px}[aria-pressed="true"]{background:#222;color:#fff}.row{display:flex;gap:8px;margin:8px 0}div,p,details{margin:8px 0}@keyframes rise{from{transform:translateY(40px)}to{transform:none}}@keyframes fade{from{opacity:.4}to{opacity:1}}.box{width:120px;height:40px;background:#dde}.tall{height:1500px}#fade{animation:fade linear both;animation-timeline:view()}#rise{animation:rise linear both;animation-timeline:view()}#still{overflow:hidden}#idle{animation:rise linear both;animation-timeline:scroll()}@media (prefers-reduced-motion: reduce){#rise{animation:none}}</style></head><body>
+<div id="fade" class="box"></div>
+<div id="rise" class="box"></div>
+<!-- tied to a scroller with nothing to scroll: it never moves -->
+<div style="overflow:auto;height:80px;width:200px"><div id="idle" class="box"></div></div>
+<div class="tall"></div>
+</body></html>

@@ -109,3 +109,16 @@ test('a page that repaints by itself: a dead control is still dead, and a new st
   assert.deepEqual(of(r, 'invisible-state'), []);
   assert.ok(r.deferred.some((d) => /#quiet.*changing by itself/.test(d)), JSON.stringify(r.deferred));
 });
+
+test('state-in-name: a pressed button whose own name changes with the press is named, wherever the name comes from', async () => {
+  const r = await audit('state-in-name.bad.html', { clicks: true });
+  assert.deepEqual(ids(r, 'state-in-name'), ['#by', '#mute', '#star'], JSON.stringify(lines(r)));
+  assert.ok(of(r, 'state-in-name').every((f) => f.level === 'WARN'));
+  assert.deepEqual(of(r, 'state-in-name').find((f) => f.element.includes('#mute')).evidence, { before: 'Mute', after: 'Unmute' });
+});
+
+test('state-in-name: a name that stays, a count, a swap with no state and a disclosure are quiet', async () => {
+  const r = await audit('state-in-name.good.html', { clicks: true });
+  assert.deepEqual(lines(r), []);
+  assert.equal(r.checked.clicks, 3);
+});

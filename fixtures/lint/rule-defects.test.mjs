@@ -173,3 +173,20 @@ test('raw-hex: a hex in a Tailwind arbitrary value in class="" is still a colour
   const r = of(lint(page('<span class="rounded shadow-[inset_0_2px_0_#123456]">x</span>')), 'raw-hex');
   assert.equal(r.length, 1, JSON.stringify(r));
 });
+
+// ---------------------------------------------------------------- motion tied to scrolling
+// Its length is the scroller's, so no duration is written: the rule that looks for one missed it.
+const moves = (css) => of(lint(page('<p>Plain copy.</p>', `<style>${css}</style>\n`)), 'a11y').filter((f) => f.detail.includes('something on this screen moves'));
+
+test('a11y: an animation tied to scrolling, with no duration and no reduced-motion block, is reported like any other motion', () => {
+  const found = moves('@keyframes r{from{translate:0 40px}} p{animation:r linear both;animation-timeline:view()}');
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.equal(found[0].level, 'WARN');
+  assert.match(found[0].detail, /animation-timeline: view\(\)/);
+});
+
+test('a11y: a timeline switched off, one only asked about in @supports, and one under a reduced-motion block are quiet', () => {
+  assert.deepEqual(moves('p{animation-timeline:none} b{animation-timeline: auto}'), []);
+  assert.deepEqual(moves('@supports (animation-timeline: view()){p{color:red}}'), []);
+  assert.deepEqual(moves('p{animation:r linear both;animation-timeline:view()} @media (prefers-reduced-motion: reduce){p{animation:none}}'), []);
+});

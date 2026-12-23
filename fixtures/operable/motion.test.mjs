@@ -83,3 +83,17 @@ test('motion: false leaves the pass out, and the result says the preference was 
   assert.equal(r.checked.motionElements, 0);
   assert.ok(r.manual.some((m) => /reduced-motion preference was not tried/.test(m)), JSON.stringify(r.manual));
 });
+
+test('motion-not-reduced: motion tied to scrolling has no duration in time and is named all the same', async () => {
+  const r = await audit('scroll-motion.bad.html');
+  assert.deepEqual(motion(r).length, 1, JSON.stringify(motion(r)));
+  const f = r.findings.find((x) => x.rule === 'motion-not-reduced');
+  assert.equal(f.level, 'WARN');
+  assert.equal(f.evidence.kind, 'scroll');
+  assert.equal(f.evidence.count, 2, 'one motion on two elements: one finding, counted');
+  assert.match(f.message, /as the page scrolls/);
+});
+
+test('motion-not-reduced: a scroll-tied fade, one switched off for the reader and one whose scroller has nothing to scroll are quiet', async () => {
+  assert.deepEqual(motion(await audit('scroll-motion.good.html')), []);
+});

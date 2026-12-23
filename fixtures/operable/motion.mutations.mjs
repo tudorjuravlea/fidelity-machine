@@ -113,6 +113,21 @@ export default {
       "name": "motion: opacity 0 counted as visible",
       "find": "el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))) return;\n    visible.push(key);",
       "replace": "el.checkVisibility({ visibilityProperty: true }))) return;\n    visible.push(key);"
+    },
+    {
+      "name": "scroll motion: held to a duration in time",
+      "find": "if (scrolls && props.length) {",
+      "replace": "if (scrolls && duration >= minMs && props.length) {"
+    },
+    {
+      "name": "scroll motion: a fade counted",
+      "find": "if (scrolls && props.length) {",
+      "replace": "if (scrolls) {"
+    },
+    {
+      "name": "scroll motion: a scroller with nothing to scroll counted",
+      "find": "      if (scrolls && (a.timeline?.currentTime ?? null) === null) continue;\n",
+      "replace": ""
     }
   ]
 };
