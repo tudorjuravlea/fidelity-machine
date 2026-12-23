@@ -1,0 +1,2 @@
+# The checks match text across lines and compare hashes, so every system gets the same line endings.
+* text=auto eol=lf

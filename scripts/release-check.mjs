@@ -286,7 +286,7 @@ section('2. Clean tree (default-deny allowlist + negative content assertions)');
   // a .ts theme. Text, read by every leak sweep above, and admitted the same way: under that
   // folder only.
   const SHIP_LINT_FIXTURE_SUFFIXES = new Set(['.tsx', '.ts']);
-  const SHIP_BASENAMES = new Set(['LICENSE', 'NOTICE', '.gitignore', '.npmignore']);
+  const SHIP_BASENAMES = new Set(['LICENSE', 'NOTICE', '.gitattributes', '.gitignore', '.npmignore']);
   // Reviewed binary carve-outs: the golden fixture's reference screenshots, and the README
   // demo GIF(s) under docs/ — each only when the magic bytes match and the size is sane.
   const REVIEWED_PNG_DIR = 'fixtures/golden/reference'; // FILES paths are posix-normalized

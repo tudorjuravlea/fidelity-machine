@@ -96,6 +96,10 @@ lock-impacting changes are classified per CONTRACT.md §Change classes.
   a page, and no piece's source names a local file outside the table. Nothing to fix.
 
 ### Fixed
+- **Every system checks out the same line endings** (`.gitattributes`, `fixtures/docs/line-endings.test.mjs`).
+  Git on Windows rewrote them, so two fault-injection anchors in `contract-guard.mjs` were not found
+  and the vendored runtime no longer matched its recorded hashes. That is why the experimental Windows
+  job failed. `release-check.mjs` admits the new file. Windows stays experimental.
 - **Four holes in what `adherence-lint.mjs` reads from source**: false alarms on copy in a script
   file, a colour a utility class hides, a file skipped without a word, and a phone height set by a
   class. One rule runs through all four: a false alarm costs a person one look and a colour that
