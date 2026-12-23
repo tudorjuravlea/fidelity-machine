@@ -6,6 +6,11 @@ lock-impacting changes are classified per CONTRACT.md §Change classes.
 ## Unreleased
 
 ### Added
+- **Compare a component across screens before measuring it** (`references/spec-capture.md`,
+  fallback B2). A capture from images of a live product now starts with one sheet per kind of
+  component, every occurrence side by side, so a drifted product does not have the version on its
+  first screen frozen as the system. Versions of one component with different values are kept, and
+  the choice is a `decisions[]` entry. Guidance only; no script or lock change.
 - **Story decks, plain words, no stub lines, and the before/after journey**
   (`references/slides-and-decks.md`). A deck that explains how something came to be follows
   an arc (the pain, the goals, what was done, the turn, how it works now, the audience's

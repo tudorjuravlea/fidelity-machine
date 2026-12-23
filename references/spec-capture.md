@@ -321,8 +321,16 @@ When Figma MCP access is impossible (no auth path, exported mocks, live-product 
    PNG itself; record `stateContract` per shot. No geometry ground truth exists → screens
    are `mode:"B2"`: no `figIds[].rect`, no geometry gate; pixel gate + mandatory human
    worst-region review instead (`./mode-b.md`).
-2. Tear down before locking. For each component visible in the references, write a
-   tear-down sheet:
+2. Tear down before locking. When the references show more than one screen of a product, compare
+   before you measure: crop every occurrence of each component, group the crops by kind (buttons,
+   fields, cards, headers) and put each group on one sheet. A product that drifted shows several
+   versions of one button, and a tear-down of the first screen alone freezes whichever version
+   happened to be on it. Separate real variants (primary and secondary, default and disabled) from
+   versions of the same thing with different values. For each of the second kind, keep every value
+   with the screen it came from and record the one generation uses as a `decisions[]` entry
+   (§Evidence tier, "Disagreement stays visible"). The sheet is the interface audit that design
+   teams run before they build a system; Brad Frost's interface inventory is the known form.
+   Then, for each component visible in the references, write a tear-down sheet:
 
        Source:     screen-home.png, primary CTA
        Observed:   background #0F5132; 15px/600; padding 10px 16px; radius 8px; shadow none
